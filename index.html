@@ -151,6 +151,18 @@
     }
     .tab-bar button i { font-size: 16px; line-height: 1; }
     .tab-bar button span { font-size: 10px; font-weight: 500; }
+    .tab-bar button.active {
+      position: relative;
+      background: rgba(0,117,74,.10);
+      border-radius: 12px;
+    }
+    /* 모바일: 상단 가로 인디케이터 라인 */
+    .tab-bar button.active::before {
+      content: ''; position: absolute;
+      top: 0; left: 50%; transform: translateX(-50%);
+      width: 26px; height: 3px; border-radius: 0 0 3px 3px;
+      background: var(--accent);
+    }
     @media (min-width: 768px) {
       .tab-bar {
         bottom: auto; top: 50%;
@@ -160,6 +172,12 @@
         width: 72px; padding: 6px 4px; gap: 2px; max-width: none;
       }
       .tab-bar button { padding: 12px 8px; border-radius: 14px; width: 100%; }
+      /* 데스크탑(세로 바): 좌측 세로 인디케이터 라인 */
+      .tab-bar button.active { border-radius: 14px; }
+      .tab-bar button.active::before {
+        top: 50%; left: 0; transform: translateY(-50%);
+        width: 3px; height: 26px; border-radius: 0 3px 3px 0;
+      }
       .tab-hidden { display: flex !important; }
       .feed-tab-switcher { display: none !important; }
     }
@@ -1056,6 +1074,7 @@ function tabBar(active, me) {
     } else {
       btn.innerHTML = '<i class="ti '+t.icon+'" aria-hidden="true"></i><span>'+t.label+'</span>';
     }
+    btn.classList.toggle('active', isActive);
     btn.style.color = isActive ? 'var(--accent)' : 'var(--text-dim)';
     btn.querySelector('span').style.fontWeight = isActive ? '800' : '500';
     btn.onclick = function() { R.go(t.path); };
