@@ -2284,10 +2284,12 @@ function writePage(me) {
   taWrap.appendChild(meterWrap);
 
   // 고양이 canvas: 기본은 박스 하단 여백에 위치, 글이 박스를 가득 채우면 살짝 아래로 밀림
+  var wcPoppedOut = false;
   var wcCv = document.createElement('canvas');
   wcCv.style.cssText = 'position:absolute;left:0;right:0;bottom:6px;width:100%;cursor:grab;touch-action:none;z-index:2;pointer-events:auto;transition:bottom .25s ease;';
   taWrap.appendChild(wcCv);
   function updateCatPosition() {
+    if (wcPoppedOut) return;
     var overflow = Math.max(0, ta.scrollHeight - ta.clientHeight);
     wcCv.style.bottom = (6 - Math.min(overflow / 8, 20)) + 'px';
   }
@@ -2633,23 +2635,43 @@ function writePage(me) {
         requestAnimationFrame(wcLoop);
       }
 
-      var wcDragging = false, wcDragMoved = false, wcDragStartX = 0, wcDragStartY = 0, wcOrigX = 0, wcOrigDragY = 0, wcDragY = 0;
+      var wcDragging = false, wcDragMoved = false, wcDragStartX = 0, wcDragStartY = 0, wcOrigLeft = 0, wcOrigTop = 0;
 
-      function wcHit(mx) {
+      function wcHit(mx, my) {
         var rect = wcCv.getBoundingClientRect();
-        var lx = mx - rect.left;
-        return lx >= wc.x - 14 && lx <= wc.x + wc.w + 14;
+        var lx = mx - rect.left, ly = my - rect.top;
+        return lx >= wc.x - 14 && lx <= wc.x + wc.w + 14 && ly >= wc.y - 10 && ly <= wc.y + wc.h + 10;
+      }
+
+      function wcPopOut() {
+        if (wcPoppedOut) return;
+        var rect = wcCv.getBoundingClientRect();
+        wcPoppedOut = true;
+        wcOrigLeft = rect.left;
+        wcOrigTop = rect.top;
+        wcCv.style.position = 'fixed';
+        wcCv.style.left = rect.left + 'px';
+        wcCv.style.top = rect.top + 'px';
+        wcCv.style.right = 'auto';
+        wcCv.style.bottom = 'auto';
+        wcCv.style.width = rect.width + 'px';
+        wcCv.style.transform = '';
+        wcCv.style.transition = 'none';
+        wcCv.style.pointerEvents = 'none';
+        wcCv.style.zIndex = '60';
+        wrap.appendChild(wcCv);
       }
 
       function wcPointerDown(mx, my, checkHit) {
-        if (checkHit && !wcHit(mx)) return false;
+        if (checkHit && !wcHit(mx, my)) return false;
         wcDragging = true;
         wcDragMoved = false;
         wcDragStartX = mx;
         wcDragStartY = my;
-        wcOrigX = wc.x;
-        wcOrigDragY = wcDragY;
-        wcCv.style.cursor = 'grabbing';
+        var rect = wcCv.getBoundingClientRect();
+        wcOrigLeft = rect.left;
+        wcOrigTop = rect.top;
+        document.body.style.cursor = 'grabbing';
         return true;
       }
 
@@ -2659,10 +2681,13 @@ function writePage(me) {
         if (!wcDragMoved && dx * dx + dy * dy <= 16) return;
         wcDragMoved = true;
         wc.running = false;
-        wc.x = Math.max(0, Math.min(CW - wc.w, Math.round(wcOrigX + dx)));
-        var minDragY = -Math.max(0, taWrap.clientHeight - wcH - 12);
-        wcDragY = Math.max(minDragY, Math.min(0, Math.round(wcOrigDragY + dy)));
-        wcCv.style.transform = 'translateY(' + wcDragY + 'px)';
+        wcPopOut();
+        var minLeft = -wc.x, maxLeft = window.innerWidth - wc.x - wc.w;
+        var minTop = -wc.y, maxTop = window.innerHeight - wc.y - wc.h;
+        var nextLeft = Math.max(minLeft, Math.min(maxLeft, Math.round(wcOrigLeft + dx)));
+        var nextTop = Math.max(minTop, Math.min(maxTop, Math.round(wcOrigTop + dy)));
+        wcCv.style.left = nextLeft + 'px';
+        wcCv.style.top = nextTop + 'px';
         wcDrawStatic();
       }
 
@@ -2670,30 +2695,67 @@ function writePage(me) {
         if (!wcDragging) return;
         var moved = wcDragMoved;
         wcDragging = false;
-        wcCv.style.cursor = 'grab';
+        document.body.style.cursor = '';
         if (!moved) wcStart();
+      }
+
+      function wcOnDocMouseDown(e) {
+        if (!document.body.contains(taWrap)) { wcCleanup(); return; }
+        if (e.button !== 0 || !wcPoppedOut) return;
+        if (wcPointerDown(e.clientX, e.clientY, true)) e.preventDefault();
+      }
+      function wcOnDocMouseMove(e) {
+        if (!document.body.contains(taWrap)) { wcCleanup(); return; }
+        wcPointerMove(e.clientX, e.clientY);
+      }
+      function wcOnDocMouseUp() {
+        if (!document.body.contains(taWrap)) { wcCleanup(); return; }
+        wcPointerUp();
+      }
+      function wcOnDocTouchStart(e) {
+        if (!document.body.contains(taWrap)) { wcCleanup(); return; }
+        if (!wcPoppedOut || e.touches.length !== 1) return;
+        var t = e.touches[0];
+        if (wcPointerDown(t.clientX, t.clientY, true)) e.preventDefault();
+      }
+      function wcOnDocTouchMove(e) {
+        if (!document.body.contains(taWrap)) { wcCleanup(); return; }
+        if (!wcDragging || e.touches.length !== 1) return;
+        var t = e.touches[0];
+        wcPointerMove(t.clientX, t.clientY);
+        e.preventDefault();
+      }
+      function wcOnDocTouchEnd() {
+        if (!document.body.contains(taWrap)) { wcCleanup(); return; }
+        wcPointerUp();
+      }
+      function wcCleanup() {
+        document.removeEventListener('mousedown', wcOnDocMouseDown);
+        window.removeEventListener('mousemove', wcOnDocMouseMove);
+        window.removeEventListener('mouseup', wcOnDocMouseUp);
+        document.removeEventListener('touchstart', wcOnDocTouchStart);
+        window.removeEventListener('touchmove', wcOnDocTouchMove);
+        window.removeEventListener('touchend', wcOnDocTouchEnd);
+        window.removeEventListener('touchcancel', wcOnDocTouchEnd);
       }
 
       wcCv.addEventListener('mousedown', function(e) {
         if (e.button !== 0) return;
         if (wcPointerDown(e.clientX, e.clientY, true)) e.preventDefault();
       });
-      window.addEventListener('mousemove', function(e) { wcPointerMove(e.clientX, e.clientY); });
-      window.addEventListener('mouseup', wcPointerUp);
-
       wcCv.addEventListener('touchstart', function(e) {
         if (e.touches.length !== 1) return;
         var t = e.touches[0];
         if (wcPointerDown(t.clientX, t.clientY, false)) e.preventDefault();
       }, {passive:false});
-      window.addEventListener('touchmove', function(e) {
-        if (!wcDragging || e.touches.length !== 1) return;
-        var t = e.touches[0];
-        wcPointerMove(t.clientX, t.clientY);
-        e.preventDefault();
-      }, {passive:false});
-      window.addEventListener('touchend', wcPointerUp);
-      window.addEventListener('touchcancel', wcPointerUp);
+
+      document.addEventListener('mousedown', wcOnDocMouseDown);
+      window.addEventListener('mousemove', wcOnDocMouseMove);
+      window.addEventListener('mouseup', wcOnDocMouseUp);
+      document.addEventListener('touchstart', wcOnDocTouchStart, {passive:false});
+      window.addEventListener('touchmove', wcOnDocTouchMove, {passive:false});
+      window.addEventListener('touchend', wcOnDocTouchEnd);
+      window.addEventListener('touchcancel', wcOnDocTouchEnd);
 
       if (catSpriteImg.complete) wcDrawStatic();
       else catSpriteImg.addEventListener('load', wcDrawStatic);
