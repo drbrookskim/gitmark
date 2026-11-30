@@ -531,6 +531,44 @@
       transition: clip-path .42s cubic-bezier(.4,0,.2,1);
     }
     .tile { transition: transform .12s; }
+
+    /* ── Letter Limit (DesignBookmark) ──────────────────────── */
+    .ll-area { position: relative; }
+    .ll-mirror {
+      position: absolute; left: 0; top: 0; width: 100%;
+      font-size: 15px; line-height: 1.7;
+      white-space: pre-wrap; overflow-wrap: break-word;
+      visibility: hidden; pointer-events: none;
+    }
+    .ll-meter-wrap {
+      position: absolute; bottom: 8px; right: 14px;
+      display: flex; align-items: center; gap: 6px;
+      pointer-events: none; z-index: 3;
+    }
+    .ll-meter { width: 18px; height: 18px; transform: rotate(-90deg); will-change: transform; }
+    .ll-meter circle { fill: none; stroke-width: 2.6; }
+    .ll-track { stroke: var(--border); }
+    .ll-fill { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 1 1; transition: stroke .2s; }
+    .ll-count {
+      font: 500 11px 'JetBrains Mono', monospace;
+      color: var(--text-muted); font-variant-numeric: tabular-nums;
+      will-change: transform; transition: color .2s;
+    }
+    .ll-card.is-near .ll-fill { stroke: #ff9f0a; }
+    .ll-card.is-near .ll-count { color: #ff9f0a; }
+    .ll-card.is-full .ll-fill { stroke: #ff5a5f; }
+    .ll-card.is-full .ll-count { color: #ff5a5f; }
+    .ll-pile {
+      position: fixed; inset: 0; overflow: hidden;
+      pointer-events: none; z-index: 50;
+    }
+    .ll-pile span {
+      position: absolute; left: 0; top: 0; width: 20px; height: 24px;
+      margin: -12px 0 0 -10px; text-align: center;
+      font: 500 15px/24px 'Inter', 'Noto Sans KR', sans-serif;
+      color: #ff5a5f; will-change: transform, opacity; transition: color .5s;
+    }
+    .ll-pile span.is-down { color: var(--text-muted); }
   </style>
 </head>
 <body>
@@ -539,7 +577,7 @@
 'use strict';
 
 // ── 상수 ────────────────────────────────────────────────────────────
-var MAX = 1000;
+var MAX = 5000;
 var SURNAMES = ['김','이','박','최','정','강','조','윤','장','임','한','오','서','신','권','황','안','송','류','전','홍','고','문','양','손','배','백','허','유','남'];
 var EN_NAMES = ['james','john','robert','michael','william','david','mary','patricia','jennifer','minho','junho','jinho','soyeon','minji','hyunji'];
 // ── 유틸 ────────────────────────────────────────────────────────────
@@ -2121,25 +2159,27 @@ function writePage(me) {
   renderWriteNick(false);
   body.appendChild(nickBar);
 
-  // textarea 카드 — 고정 높이, 카운트 우하단
+  // textarea 카드 — 고정 높이, 카운트 우하단 (Letter Limit 적용)
   var taWrap = document.createElement('div');
-  taWrap.style.cssText = 'position:relative;border:1.5px solid var(--border);border-radius:14px;padding:14px 14px 32px;background:var(--paper);';
+  taWrap.className = 'll-card';
+  taWrap.style.cssText = 'position:relative;border:1.5px solid var(--border);border-radius:14px;padding:14px 14px 34px;background:var(--paper);';
+
+  var taArea = document.createElement('div');
+  taArea.className = 'll-area';
 
   var ta = document.createElement('textarea');
   ta.id = 'write-ta';
   ta.placeholder = _writeType === 'link' ? '공유를 마크하세요.' : '일상을 마크하세요.';
   ta.style.cssText = 'font-size:15px;line-height:1.7;resize:none;min-height:196px;max-height:60vh;background:transparent;border:none;outline:none;width:100%;overflow-y:auto;';
   if (_writeDraft) ta.value = _writeDraft;
-  ta.oninput = function() {
-    _writeDraft = this.value;
-    var len = this.value.length, rem = MAX - len, pct = Math.min(len/MAX*100,100);
-    var bar = document.getElementById('w-bar'), cnt = document.getElementById('w-cnt'), btn = document.getElementById('submit-btn');
-    if (bar) { bar.style.width = pct+'%'; bar.style.background = len>MAX?'#ef4444':pct>90?'#eab308':'var(--accent)'; }
-    if (cnt) { cnt.textContent = rem; cnt.style.color = len>MAX?'#f87171':rem<20?'#eab308':'var(--text-muted)'; }
-    if (btn) { var ok = len>0&&len<=MAX; btn.disabled=!ok; btn.style.opacity=ok?'1':'.3'; }
-    if (typeof updateCatPosition === 'function') updateCatPosition();
-  };
-  taWrap.appendChild(ta);
+
+  var mirror = document.createElement('div');
+  mirror.className = 'll-mirror';
+  mirror.setAttribute('aria-hidden', 'true');
+
+  taArea.appendChild(ta);
+  taArea.appendChild(mirror);
+  taWrap.appendChild(taArea);
 
   // 텍스트 박스 하단 중앙 resize 핸들 (네이티브 핸들은 항상 우하단이라 직접 구현)
   var resizeHandle = document.createElement('div');
@@ -2173,12 +2213,17 @@ function writePage(me) {
     resizeHandle.addEventListener('touchstart', onDown, { passive: false });
   })();
 
-  // 글자 수 카운트 — 우하단 고정
+  // 글자 수 카운트 + 원형 미터 — 우하단 고정
+  var meterWrap = document.createElement('div');
+  meterWrap.className = 'll-meter-wrap';
+  meterWrap.innerHTML = '<svg class="ll-meter" viewBox="0 0 24 24" aria-hidden="true"><circle class="ll-track" cx="12" cy="12" r="9"/><circle class="ll-fill" id="ll-fill" cx="12" cy="12" r="9" pathLength="1" stroke-dashoffset="1"/></svg>';
+  var fillEl = meterWrap.querySelector('#ll-fill');
   var cntEl = document.createElement('span');
   cntEl.id = 'w-cnt';
-  cntEl.style.cssText = 'position:absolute;bottom:10px;right:14px;font:500 11px \'JetBrains Mono\',monospace;color:var(--text-muted);pointer-events:none;';
+  cntEl.className = 'll-count';
   cntEl.textContent = MAX;
-  taWrap.appendChild(cntEl);
+  meterWrap.appendChild(cntEl);
+  taWrap.appendChild(meterWrap);
 
   // 고양이 canvas: 기본은 박스 하단 여백에 위치, 글이 박스를 가득 채우면 살짝 아래로 밀림
   var wcCv = document.createElement('canvas');
@@ -2188,6 +2233,164 @@ function writePage(me) {
     var overflow = Math.max(0, ta.scrollHeight - ta.clientHeight);
     wcCv.style.bottom = (6 - Math.min(overflow / 8, 20)) + 'px';
   }
+
+  // Letter Limit 물리 엔진 + 낙하 글자 레이어
+  var pileEl = document.createElement('div');
+  pileEl.className = 'll-pile';
+  pileEl.setAttribute('aria-hidden', 'true');
+  wrap.appendChild(pileEl);
+
+  (function() {
+    var NEAR = Math.round(MAX * 0.1), BIN = 10, MAXP = 46;
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function mkSpring(x, k, c) {
+      return { x: x, v: 0, t: x, k: k, c: reduceMotion ? 2 * Math.sqrt(k) : c };
+    }
+    function stepSpring(s, dt) {
+      var a = -s.k * (s.x - s.t) - s.c * s.v;
+      s.v += a * dt; s.x += s.v * dt;
+    }
+    function clampVal(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+    var F = mkSpring(0, 280, 22);
+    var CP = mkSpring(1, 520, 16);
+    var SH = mkSpring(0, 700, 12);
+    var PP = mkSpring(1, 520, 16);
+    var letters = [], bins = {}, prevLen = 0, floorY = window.innerHeight - 14, W = window.innerWidth;
+
+    function measure() {
+      var c = taWrap.getBoundingClientRect();
+      W = window.innerWidth;
+      floorY = Math.min((c.height ? c.bottom : window.innerHeight * 0.5) + 46, window.innerHeight - 14);
+    }
+    window.addEventListener('resize', measure);
+
+    function endOfText() {
+      mirror.textContent = ta.value;
+      var m = document.createElement('span');
+      m.textContent = '\u200b';
+      mirror.appendChild(m);
+      var r = m.getBoundingClientRect();
+      var tr = ta.getBoundingClientRect();
+      var y = clampVal(r.top - ta.scrollTop + 12, tr.top + 12, tr.bottom - 6);
+      var x = clampVal(r.left, tr.left + 8, tr.right - 12);
+      return [x, y];
+    }
+
+    function leave(l) {
+      if (l.out) return;
+      l.out = 0.001; l.vy = -230; l.rest = false;
+      if (l.bin != null) bins[l.bin] = Math.max(0, (bins[l.bin] || 0) - 1);
+    }
+
+    function drop(chars) {
+      measure();
+      var pos = endOfText(), x = pos[0], y = pos[1];
+      Array.from(chars).forEach(function(ch, i) {
+        if (!ch.trim()) return;
+        var el = document.createElement('span');
+        el.textContent = ch;
+        pileEl.appendChild(el);
+        letters.push({
+          el: el, x: x + 4 + i * 9, y: y,
+          vx: -40 + Math.random() * 150, vy: -150 - Math.random() * 110,
+          r: 0, vr: (Math.random() - 0.5) * 720,
+          rest: false, out: 0, s: 1, bin: null, hits: 0
+        });
+      });
+      var live = letters.filter(function(l) { return !l.out; });
+      while (live.length > MAXP) {
+        leave(live.shift());
+      }
+      SH.v += 34; CP.x = 1.25;
+    }
+
+    function sync() {
+      var v = ta.value;
+      if (v.length > MAX) {
+        var caret = ta.selectionStart;
+        var extra = v.slice(MAX);
+        ta.value = v = v.slice(0, MAX);
+        if (document.activeElement === ta) {
+          var pos = Math.min(caret, MAX);
+          ta.setSelectionRange(pos, pos);
+        }
+        drop(extra);
+      }
+      _writeDraft = v;
+      var len = v.length;
+      if (len < prevLen) {
+        var live = letters.filter(function(l) { return !l.out; });
+        for (var i = 0; i < Math.min(prevLen - len, live.length); i++) {
+          leave(live[live.length - 1 - i]);
+        }
+      }
+      if (len !== prevLen) CP.x = Math.max(CP.x, 1.12);
+      prevLen = len;
+
+      var rem = MAX - len, pct = Math.min(len / MAX * 100, 100);
+      var bar = document.getElementById('w-bar');
+      if (bar) { bar.style.width = pct + '%'; bar.style.background = rem <= 0 ? '#ff5a5f' : rem <= NEAR ? '#ff9f0a' : 'var(--accent)'; }
+      cntEl.textContent = rem;
+      taWrap.classList.toggle('is-near', rem <= NEAR && rem > 0);
+      taWrap.classList.toggle('is-full', rem <= 0);
+      F.t = len / MAX;
+
+      var ok = len > 0 && len <= MAX;
+      submitBtn.disabled = !ok;
+      submitBtn.style.opacity = ok ? '1' : '.3';
+      if (typeof updateCatPosition === 'function') updateCatPosition();
+    }
+
+    ta.oninput = sync;
+    submitBtn.addEventListener('pointerdown', function() { PP.x = 0.9; });
+
+    var lastT = performance.now();
+    function llLoop(now) {
+      if (!document.body.contains(taWrap)) {
+        window.removeEventListener('resize', measure);
+        pileEl.remove();
+        return;
+      }
+      var dt = Math.min((now - lastT) / 1000, 1 / 30);
+      lastT = now;
+      var sub = 4, sdt = dt / sub;
+      for (var k = 0; k < sub; k++) {
+        stepSpring(F, sdt); stepSpring(CP, sdt); stepSpring(SH, sdt); stepSpring(PP, sdt);
+        letters.forEach(function(l) {
+          if (l.out) { l.out += sdt; l.vy += 900 * sdt; l.y += l.vy * sdt; l.s = Math.max(0, 1 - l.out / 0.32); return; }
+          if (l.rest) return;
+          l.vy += 1900 * sdt; l.x += l.vx * sdt; l.y += l.vy * sdt; l.r += l.vr * sdt;
+          if (l.x < 14) { l.x = 14; l.vx = Math.abs(l.vx) * 0.5; }
+          else if (l.x > W - 14) { l.x = W - 14; l.vx = -Math.abs(l.vx) * 0.5; }
+          var b = Math.round(l.x / BIN), ground = floorY - (bins[b] || 0) * 9;
+          if (l.y >= ground && l.vy > 0) {
+            l.y = ground;
+            if (l.hits++ < 1 && l.vy > 260) { l.vy *= -0.3; l.vx *= 0.6; l.vr *= 0.5; }
+            else {
+              l.rest = true; l.bin = b; bins[b] = Math.min(3, (bins[b] || 0) + 1);
+              l.r = Math.round(l.r / 90) * 90 + (Math.random() - 0.5) * 34;
+              l.el.classList.add('is-down');
+            }
+          }
+        });
+        letters = letters.filter(function(l) {
+          if (l.out > 0.34) { l.el.remove(); return false; }
+          return true;
+        });
+      }
+      fillEl.style.strokeDashoffset = (1 - clampVal(F.x, 0, 1)).toFixed(4);
+      var sh = SH.x * 0.5;
+      cntEl.style.transform = 'translateX(' + sh.toFixed(2) + 'px) scale(' + CP.x.toFixed(4) + ')';
+      fillEl.parentNode.style.transform = 'translateX(' + sh.toFixed(2) + 'px) rotate(-90deg)';
+      submitBtn.style.transform = 'scale(' + PP.x.toFixed(4) + ')';
+      letters.forEach(function(l) {
+        l.el.style.transform = 'translate(' + l.x.toFixed(1) + 'px,' + l.y.toFixed(1) + 'px) rotate(' + l.r.toFixed(1) + 'deg) scale(' + l.s.toFixed(3) + ')';
+      });
+      requestAnimationFrame(llLoop);
+    }
+    requestAnimationFrame(function() { measure(); sync(); requestAnimationFrame(llLoop); });
+  })();
 
   body.appendChild(taWrap);
 
