@@ -1734,25 +1734,26 @@ async function feedPage(me) {
         }
       }
 
-      // 클릭/터치 — 정적 origX 기준 히트 판정
-      function catHandleInteract(mx, my) {
+      // 클릭/터치 & 드래그 — 고양이 히트 판정
+      function catHitTest(mx, my) {
         var wrapRect = indexWrap.getBoundingClientRect();
-        var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
         var cx = mx - wrapRect.left;
-        var cy = my + scrollTop - (wrapRect.top + scrollTop);
+        var cy = my - wrapRect.top;
         var hit = null;
         catEntries.forEach(function(se) {
           var hx = se.running ? Math.round(se.runX) : se.origX;
           if (!hit &&
-              cx >= hx - 8 && cx <= hx + se.sW + 8 &&
-              cy >= se.origY - 8 && cy <= se.origY + se.sH + 8) {
+              cx >= hx - 10 && cx <= hx + se.sW + 10 &&
+              cy >= se.origY - 10 && cy <= se.origY + se.sH + 10) {
             hit = se;
           }
         });
+        return hit;
+      }
+
+      function catTriggerRun(hit) {
         if (!hit) return;
-        // 클릭된 고양이 즉시 달리기
         catStartRun(hit);
-        // 주변 고양이들도 시간차로 달리기
         var others = catEntries.filter(function(se){ return se !== hit && !se.running; });
         others.sort(function(){ return Math.random() - 0.5; });
         var ripple = Math.min(Math.floor(Math.random() * 2) + 1, others.length);
@@ -1763,13 +1764,70 @@ async function feedPage(me) {
         }
       }
 
+      var dragCat = null, dragStartX = 0, dragStartY = 0, dragOrigX = 0, dragOrigY = 0, dragMoved = false, suppressCatClick = false;
+
+      function catDragStart(mx, my) {
+        var hit = catHitTest(mx, my);
+        if (!hit) return false;
+        dragCat = hit;
+        dragStartX = mx;
+        dragStartY = my;
+        dragOrigX = hit.running ? Math.round(hit.runX) : hit.origX;
+        dragOrigY = hit.origY;
+        dragMoved = false;
+        return true;
+      }
+
+      function catDragMove(mx, my) {
+        if (!dragCat) return false;
+        var dx = mx - dragStartX, dy = my - dragStartY;
+        if (!dragMoved && dx * dx + dy * dy <= 16) return false;
+        dragMoved = true;
+        dragCat.running = false;
+        dragCat.origX = Math.max(0, Math.min(W - dragCat.sW, Math.round(dragOrigX + dx)));
+        dragCat.origY = Math.max(0, Math.min(ctx.canvas.height - dragCat.sH, Math.round(dragOrigY + dy)));
+        dragCat.runX = dragCat.origX;
+        if (!catRafId) catDrawStatic();
+        return true;
+      }
+
+      function catDragEnd() {
+        if (!dragCat) return;
+        var target = dragCat;
+        var wasMoved = dragMoved;
+        dragCat = null;
+        if (wasMoved) {
+          suppressCatClick = true;
+          setTimeout(function() { suppressCatClick = false; }, 50);
+        } else {
+          catTriggerRun(target);
+        }
+      }
+
       indexWrap.addEventListener('click', function(e) {
-        catHandleInteract(e.clientX, e.clientY);
+        if (suppressCatClick) { e.stopPropagation(); e.preventDefault(); }
+      }, true);
+      indexWrap.addEventListener('mousedown', function(e) {
+        if (e.button !== 0) return;
+        if (catDragStart(e.clientX, e.clientY)) e.preventDefault();
       });
+      window.addEventListener('mousemove', function(e) {
+        if (dragCat) catDragMove(e.clientX, e.clientY);
+      });
+      window.addEventListener('mouseup', catDragEnd);
+
       indexWrap.addEventListener('touchstart', function(e) {
+        if (e.touches.length !== 1) return;
         var t = e.touches[0];
-        catHandleInteract(t.clientX, t.clientY);
+        catDragStart(t.clientX, t.clientY);
       }, {passive: true});
+      window.addEventListener('touchmove', function(e) {
+        if (!dragCat || e.touches.length !== 1) return;
+        var t = e.touches[0];
+        if (catDragMove(t.clientX, t.clientY)) e.preventDefault();
+      }, {passive: false});
+      window.addEventListener('touchend', catDragEnd);
+      window.addEventListener('touchcancel', catDragEnd);
     });
 
     btnCasual.onclick = function() {
@@ -2227,7 +2285,7 @@ function writePage(me) {
 
   // 고양이 canvas: 기본은 박스 하단 여백에 위치, 글이 박스를 가득 채우면 살짝 아래로 밀림
   var wcCv = document.createElement('canvas');
-  wcCv.style.cssText = 'position:absolute;left:0;right:0;bottom:6px;width:100%;cursor:pointer;touch-action:manipulation;z-index:2;pointer-events:auto;transition:bottom .25s ease;';
+  wcCv.style.cssText = 'position:absolute;left:0;right:0;bottom:6px;width:100%;cursor:grab;touch-action:none;z-index:2;pointer-events:auto;transition:bottom .25s ease;';
   taWrap.appendChild(wcCv);
   function updateCatPosition() {
     var overflow = Math.max(0, ta.scrollHeight - ta.clientHeight);
@@ -2575,8 +2633,67 @@ function writePage(me) {
         requestAnimationFrame(wcLoop);
       }
 
-      wcCv.addEventListener('click', wcStart);
-      wcCv.addEventListener('touchstart', function(e){ e.preventDefault(); wcStart(); }, {passive:false});
+      var wcDragging = false, wcDragMoved = false, wcDragStartX = 0, wcDragStartY = 0, wcOrigX = 0, wcOrigDragY = 0, wcDragY = 0;
+
+      function wcHit(mx) {
+        var rect = wcCv.getBoundingClientRect();
+        var lx = mx - rect.left;
+        return lx >= wc.x - 14 && lx <= wc.x + wc.w + 14;
+      }
+
+      function wcPointerDown(mx, my, checkHit) {
+        if (checkHit && !wcHit(mx)) return false;
+        wcDragging = true;
+        wcDragMoved = false;
+        wcDragStartX = mx;
+        wcDragStartY = my;
+        wcOrigX = wc.x;
+        wcOrigDragY = wcDragY;
+        wcCv.style.cursor = 'grabbing';
+        return true;
+      }
+
+      function wcPointerMove(mx, my) {
+        if (!wcDragging) return;
+        var dx = mx - wcDragStartX, dy = my - wcDragStartY;
+        if (!wcDragMoved && dx * dx + dy * dy <= 16) return;
+        wcDragMoved = true;
+        wc.running = false;
+        wc.x = Math.max(0, Math.min(CW - wc.w, Math.round(wcOrigX + dx)));
+        var minDragY = -Math.max(0, taWrap.clientHeight - wcH - 12);
+        wcDragY = Math.max(minDragY, Math.min(0, Math.round(wcOrigDragY + dy)));
+        wcCv.style.transform = 'translateY(' + wcDragY + 'px)';
+        wcDrawStatic();
+      }
+
+      function wcPointerUp() {
+        if (!wcDragging) return;
+        var moved = wcDragMoved;
+        wcDragging = false;
+        wcCv.style.cursor = 'grab';
+        if (!moved) wcStart();
+      }
+
+      wcCv.addEventListener('mousedown', function(e) {
+        if (e.button !== 0) return;
+        if (wcPointerDown(e.clientX, e.clientY, true)) e.preventDefault();
+      });
+      window.addEventListener('mousemove', function(e) { wcPointerMove(e.clientX, e.clientY); });
+      window.addEventListener('mouseup', wcPointerUp);
+
+      wcCv.addEventListener('touchstart', function(e) {
+        if (e.touches.length !== 1) return;
+        var t = e.touches[0];
+        if (wcPointerDown(t.clientX, t.clientY, false)) e.preventDefault();
+      }, {passive:false});
+      window.addEventListener('touchmove', function(e) {
+        if (!wcDragging || e.touches.length !== 1) return;
+        var t = e.touches[0];
+        wcPointerMove(t.clientX, t.clientY);
+        e.preventDefault();
+      }, {passive:false});
+      window.addEventListener('touchend', wcPointerUp);
+      window.addEventListener('touchcancel', wcPointerUp);
 
       if (catSpriteImg.complete) wcDrawStatic();
       else catSpriteImg.addEventListener('load', wcDrawStatic);
