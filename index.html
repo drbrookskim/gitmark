@@ -114,6 +114,9 @@
     }
     @keyframes vt-out { to { opacity: 0; transform: scale(.97); } }
     @keyframes vt-in { from { opacity: 0; transform: scale(1.03) translateY(6px); } }
+    ::view-transition-group(desktop-side) { animation: none; z-index: 30; }
+    ::view-transition-old(desktop-side) { display: none; }
+    ::view-transition-new(desktop-side) { animation: none; }
     .btn-ghost {
       background: none; border: none; cursor: pointer;
       color: var(--text-muted); font-size: 11px; padding: 0;
@@ -199,6 +202,7 @@
         border: 1px solid var(--border);
         overflow: hidden;
         z-index: 30;
+        view-transition-name: desktop-side;
         font-family: 'Inter', 'Noto Sans KR', sans-serif;
         user-select: none;
         -webkit-user-select: none;
@@ -1343,7 +1347,7 @@ var syncDesktopSidebar = (function() {
     hlEl = sideEl.querySelector('.side-hl');
     var listEl = sideEl.querySelector('.side-list');
 
-    logoEl.onclick = function() { R.go('/'); };
+    logoEl.onclick = function() { setActive('/', false); R.go('/'); };
     colEl.onclick = function() { setOpen(!open); };
 
     ITEMS.forEach(function(item, idx) {
@@ -1352,7 +1356,7 @@ var syncDesktopSidebar = (function() {
       btn.className = 'side-it';
       btn.setAttribute('data-path', item.path);
       btn.innerHTML = item.svg + '<span class="side-lb">' + item.label + '</span>';
-      btn.onclick = function() { R.go(item.path); };
+      btn.onclick = function() { setActive(item.path, false); R.go(item.path); };
       listEl.appendChild(btn);
       its.push(btn);
     });
@@ -1363,6 +1367,21 @@ var syncDesktopSidebar = (function() {
 
     document.body.appendChild(sideEl);
     startLoop();
+  }
+
+  function setActive(activePath, immediate) {
+    var activeIdx = 0;
+    for (var i = 0; i < ITEMS.length; i++) {
+      var isOn = ITEMS[i].path === activePath;
+      its[i].classList.toggle('on', isOn);
+      if (isOn) activeIdx = i;
+      if (i === 3 && lastAvatarUrl && its[i].firstElementChild) {
+        its[i].firstElementChild.style.opacity = isOn ? '1' : '0.55';
+      }
+    }
+    var targetY = its[activeIdx].offsetTop || (activeIdx * 46);
+    Y.t = targetY;
+    if (immediate) Y.x = targetY;
   }
 
   return function(activePath, me) {
@@ -1393,19 +1412,7 @@ var syncDesktopSidebar = (function() {
       }
     }
 
-    var activeIdx = 0;
-    for (var i = 0; i < ITEMS.length; i++) {
-      var isOn = ITEMS[i].path === activePath;
-      its[i].classList.toggle('on', isOn);
-      if (isOn) activeIdx = i;
-      if (i === 3 && avUrl && its[i].firstElementChild) {
-        its[i].firstElementChild.style.opacity = isOn ? '1' : '0.55';
-      }
-    }
-
-    var targetY = its[activeIdx].offsetTop || (activeIdx * 46);
-    Y.t = targetY;
-    if (wasHidden) Y.x = targetY;
+    setActive(activePath, wasHidden);
   };
 })();
 
