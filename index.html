@@ -431,6 +431,98 @@
       color: var(--text-muted);
       background: var(--bg-surface);
     }
+
+    /* ── 모핑 검색 박스 (버튼 ↔ 텍스트 입력) ─────────────────── */
+    .hdr-search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 33px;
+      height: 33px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: width .28s cubic-bezier(.16,1,.3,1), border-color .18s ease, background .18s ease, padding .28s cubic-bezier(.16,1,.3,1);
+    }
+    .hdr-search-box.open {
+      width: min(240px, 52vw);
+      padding: 0 10px;
+      gap: 6px;
+      border-color: var(--accent);
+      background: var(--bg-surface);
+      cursor: text;
+    }
+    @media (min-width: 768px) {
+      .hdr-search-box.open { width: 280px; }
+    }
+    .hdr-search-ico {
+      width: 31px;
+      height: 31px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--text-muted);
+      transition: width .2s, color .18s;
+    }
+    .hdr-search-box.open .hdr-search-ico {
+      width: 15px;
+      color: var(--accent);
+    }
+    .hdr-search-inp {
+      display: none;
+      flex: 1;
+      min-width: 0;
+      background: none;
+      border: none;
+      outline: none;
+      font-size: 12.5px;
+      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+      color: var(--text);
+    }
+    .hdr-search-box.open .hdr-search-inp { display: block; }
+    .hdr-search-inp::placeholder { color: var(--text-dim); }
+    .hdr-search-kbd {
+      display: none;
+      font: 500 10px 'JetBrains Mono', monospace;
+      color: var(--text-dim);
+      border: 0.5px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 5px;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+    .hdr-search-box.open .hdr-search-kbd { display: inline-block; }
+    .hdr-search-box.open.has-val .hdr-search-kbd { display: none; }
+    .hdr-search-clr {
+      display: none;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-muted);
+      padding: 2px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .hdr-search-box.open .hdr-search-clr { display: flex; align-items: center; justify-content: center; }
+    .hdr-search-suggest {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      width: 100%;
+      min-width: 220px;
+      z-index: 60;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.14);
+      max-height: 220px;
+      overflow-y: auto;
+    }
     .sticky-header {
       position: sticky; top: 0; z-index: 10;
       background: var(--paper); border-bottom: 1px solid var(--rail);
@@ -1967,169 +2059,200 @@ async function feedPage(me) {
   writeBtn.onclick = function() { _writeType = _feedTab; R.go('/write'); };
   hdrActions.appendChild(writeBtn);
 
-  // 검색 버튼
-  var searchBtn = document.createElement('button');
-  searchBtn.innerHTML = '<i class="ti ti-search" style="font-size:13px;"></i>';
-  searchBtn.title = '검색';
-  searchBtn.style.cssText = 'width:33px;height:33px;border-radius:50%;border:1px solid var(--border);background:none;display:flex;align-items:center;justify-content:center;color:var(--text-muted);cursor:pointer;flex-shrink:0;';
-  var searchBarEl = null;
-  var _searchWrap = null;
+  // 검색 버튼 (클릭/단축키 시 텍스트 입력 박스로 모핑)
+  var searchBox = document.createElement('div');
+  searchBox.className = 'hdr-search-box';
+  searchBox.title = '검색 (/, ⌘K)';
+  searchBox.innerHTML = [
+    '<span class="hdr-search-ico"><i class="ti ti-search" style="font-size:13px;"></i></span>',
+    '<input class="hdr-search-inp" type="text" placeholder="검색… (#태그)" aria-label="검색">',
+    '<span class="hdr-search-kbd">Esc</span>',
+    '<button type="button" class="hdr-search-clr" aria-label="검색 닫기"><i class="ti ti-x" style="font-size:12px;"></i></button>',
+    '<div class="hdr-search-suggest"></div>'
+  ].join('');
+
+  var searchBarEl = searchBox.querySelector('.hdr-search-inp');
+  var clearBtn = searchBox.querySelector('.hdr-search-clr');
+  var tagSuggestBox = searchBox.querySelector('.hdr-search-suggest');
+  var _searchOpen = false;
   var _searchOutsideHandler = null;
-  function _closeSearch() {
-    if (_searchOutsideHandler) {
-      document.removeEventListener('pointerdown', _searchOutsideHandler, true);
-      _searchOutsideHandler = null;
-    }
-    if (_searchWrap) { _searchWrap.remove(); _searchWrap = null; }
-    searchBarEl = null;
-    searchBtn.style.borderColor = '';
+
+  function _clearHighlights() {
     if (!indexWrap) return;
-    indexWrap.querySelectorAll('.branch-row').forEach(function(r){
+    indexWrap.querySelectorAll('.branch-row').forEach(function(r) {
       r.style.display = '';
       r.querySelectorAll('.s-hl').forEach(function(el) {
         el.parentNode.replaceChild(document.createTextNode(el.textContent), el);
       });
     });
   }
-  searchBtn.onclick = function() {
-    if (searchBarEl) { _closeSearch(); return; }
-    searchBtn.style.borderColor = 'var(--text)';
-    // 검색 박스 래퍼 (아이콘 + input + 취소 버튼)
-    var searchWrap = document.createElement('div');
-    searchWrap.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 8px);width:min(320px,80vw);z-index:50;display:flex;flex-direction:column;background:var(--bg);border:0.5px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.08);overflow:hidden;';
-    var searchInputRow = document.createElement('div');
-    searchInputRow.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 10px;';
-    var searchIcon = document.createElement('i');
-    searchIcon.className = 'ti ti-search';
-    searchIcon.style.cssText = 'font-size:13px;color:var(--text-muted);flex-shrink:0;';
-    searchBarEl = document.createElement('input');
-    searchBarEl.type = 'text';
-    searchBarEl.placeholder = '검색… (#태그로 해시태그 검색)';
-    searchBarEl.style.cssText = 'flex:1;background:none;border:none;outline:none;font-size:13px;font-family:\'Inter\',\'Noto Sans KR\',sans-serif;color:var(--text);min-width:0;';
-    var clearBtn = document.createElement('button');
-    clearBtn.innerHTML = '<i class="ti ti-x" style="font-size:12px;"></i>';
-    clearBtn.style.cssText = 'background:none;border:none;cursor:pointer;color:var(--text-muted);padding:0;display:none;flex-shrink:0;';
-    clearBtn.onclick = function(e) {
-      e.stopPropagation();
-      searchBarEl.value = '';
-      clearBtn.style.display = 'none';
-      searchBarEl.dispatchEvent(new Event('input'));
-      searchBarEl.focus();
-    };
-    searchBarEl.addEventListener('input', function() {
-      clearBtn.style.display = searchBarEl.value ? 'block' : 'none';
-    });
-    searchInputRow.appendChild(searchIcon);
-    searchInputRow.appendChild(searchBarEl);
-    searchInputRow.appendChild(clearBtn);
-    searchWrap.appendChild(searchInputRow);
-    var tagSuggestBox = document.createElement('div');
-    tagSuggestBox.style.cssText = 'display:none;border-top:1px solid var(--border-sub);max-height:220px;overflow-y:auto;';
-    searchWrap.appendChild(tagSuggestBox);
-    _searchWrap = searchWrap;
-    hdr.style.position = 'relative';
-    hdr.appendChild(searchWrap);
-    searchBarEl.focus();
 
-    // 해시태그 검색 (# 로 시작하면 태그 자동완성 목록 표시)
-    function renderTagSuggest(prefix) {
-      var tagCounts = {};
-      posts.forEach(function(p) {
-        (p.tags || []).forEach(function(t) {
-          if (!prefix || t.indexOf(prefix) === 0) tagCounts[t] = (tagCounts[t] || 0) + 1;
-        });
-      });
-      var tags = Object.keys(tagCounts).sort(function(a, b) { return tagCounts[b] - tagCounts[a]; }).slice(0, 8);
-      if (tags.length === 0) {
-        tagSuggestBox.style.display = 'block';
-        tagSuggestBox.innerHTML = '<div style="padding:10px 14px;font-size:11px;color:var(--text-dim);">일치하는 해시태그가 없어요.</div>';
-        return;
-      }
-      tagSuggestBox.style.display = 'block';
-      tagSuggestBox.innerHTML = tags.map(function(t) {
-        return '<button class="tag-suggest-row" data-tag="'+esc(t)+'" style="display:flex;align-items:center;width:100%;padding:9px 14px;background:none;border:none;cursor:pointer;font-family:\'JetBrains Mono\',monospace;font-size:12px;color:var(--accent);text-align:left;gap:8px;">'
-          + '<span style="flex:1;">#'+esc(t)+'</span>'
-          + '<span style="font-size:10px;color:var(--text-dim);">'+tagCounts[t]+'</span>'
-          + '</button>';
-      }).join('');
-      tagSuggestBox.querySelectorAll('.tag-suggest-row').forEach(function(row) {
-        row.onmouseenter = function() { row.style.background = 'var(--bg-surface)'; };
-        row.onmouseleave = function() { row.style.background = 'none'; };
-        row.onclick = function() {
-          _setTagFilter(row.dataset.tag);
-          _closeSearch();
-        };
-      });
+  function _closeSearch() {
+    if (!_searchOpen) return;
+    _searchOpen = false;
+    if (_searchOutsideHandler) {
+      document.removeEventListener('pointerdown', _searchOutsideHandler, true);
+      _searchOutsideHandler = null;
     }
+    searchBarEl.value = '';
+    searchBox.classList.remove('open', 'has-val');
+    tagSuggestBox.style.display = 'none';
+    searchBarEl.blur();
+    _clearHighlights();
+  }
+
+  function _openSearch() {
+    if (_searchOpen) { searchBarEl.focus(); return; }
+    _searchOpen = true;
+    searchBox.classList.add('open');
+    setTimeout(function() { searchBarEl.focus(); }, 20);
     _searchOutsideHandler = function(e) {
-      if (!searchWrap.contains(e.target) && e.target !== searchBtn && !searchBtn.contains(e.target)) {
+      if (!searchBox.contains(e.target)) {
         _closeSearch();
       }
     };
     setTimeout(function() { document.addEventListener('pointerdown', _searchOutsideHandler, true); }, 0);
-    function hlApply(container, q) {
-      // 기존 하이라이트 제거 후 normalize로 분리된 텍스트 노드 병합
-      container.querySelectorAll('.s-hl').forEach(function(el) {
+  }
+
+  searchBox.onclick = function(e) {
+    if (!_searchOpen) {
+      e.stopPropagation();
+      _openSearch();
+    }
+  };
+
+  clearBtn.onclick = function(e) {
+    e.stopPropagation();
+    if (searchBarEl.value) {
+      searchBarEl.value = '';
+      searchBox.classList.remove('has-val');
+      searchBarEl.dispatchEvent(new Event('input'));
+      searchBarEl.focus();
+    } else {
+      _closeSearch();
+    }
+  };
+
+  // 해시태그 검색 (# 로 시작하면 태그 자동완성 목록 표시)
+  function renderTagSuggest(prefix) {
+    var tagCounts = {};
+    posts.forEach(function(p) {
+      (p.tags || []).forEach(function(t) {
+        if (!prefix || t.indexOf(prefix) === 0) tagCounts[t] = (tagCounts[t] || 0) + 1;
+      });
+    });
+    var tags = Object.keys(tagCounts).sort(function(a, b) { return tagCounts[b] - tagCounts[a]; }).slice(0, 8);
+    if (tags.length === 0) {
+      tagSuggestBox.style.display = 'block';
+      tagSuggestBox.innerHTML = '<div style="padding:10px 14px;font-size:11px;color:var(--text-dim);">일치하는 해시태그가 없어요.</div>';
+      return;
+    }
+    tagSuggestBox.style.display = 'block';
+    tagSuggestBox.innerHTML = tags.map(function(t) {
+      return '<button class="tag-suggest-row" data-tag="'+esc(t)+'" style="display:flex;align-items:center;width:100%;padding:9px 14px;background:none;border:none;cursor:pointer;font-family:\'JetBrains Mono\',monospace;font-size:12px;color:var(--accent);text-align:left;gap:8px;">'
+        + '<span style="flex:1;">#'+esc(t)+'</span>'
+        + '<span style="font-size:10px;color:var(--text-dim);">'+tagCounts[t]+'</span>'
+        + '</button>';
+    }).join('');
+    tagSuggestBox.querySelectorAll('.tag-suggest-row').forEach(function(row) {
+      row.onmouseenter = function() { row.style.background = 'var(--bg-surface)'; };
+      row.onmouseleave = function() { row.style.background = 'none'; };
+      row.onclick = function(e) {
+        e.stopPropagation();
+        _setTagFilter(row.dataset.tag);
+        _closeSearch();
+      };
+    });
+  }
+
+  function hlApply(container, q) {
+    container.querySelectorAll('.s-hl').forEach(function(el) {
+      el.parentNode.replaceChild(document.createTextNode(el.textContent), el);
+    });
+    container.normalize();
+    if (!q) return;
+    var re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
+    var walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n) {
+        var tag = n.parentNode.nodeName;
+        return (tag === 'SCRIPT' || tag === 'STYLE') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(function(node) {
+      if (!node.textContent.toLowerCase().includes(q)) return;
+      var span = document.createElement('span');
+      span.innerHTML = node.textContent.replace(re, '<mark class="s-hl">$1</mark>');
+      node.parentNode.replaceChild(span, node);
+    });
+  }
+
+  var _searchComposing = false;
+  searchBarEl.addEventListener('compositionstart', function() { _searchComposing = true; });
+  searchBarEl.addEventListener('compositionend', function() {
+    _searchComposing = false;
+    searchBarEl.dispatchEvent(new Event('input'));
+  });
+  searchBarEl.oninput = function() {
+    searchBox.classList.toggle('has-val', !!searchBarEl.value);
+    if (_searchComposing) return;
+    var raw = searchBarEl.value.trim().toLowerCase();
+    if (raw.indexOf('#') === 0) {
+      tagSuggestBox.style.display = 'block';
+      if (indexWrap) indexWrap.querySelectorAll('.branch-row').forEach(function(r) { r.style.display = ''; });
+      renderTagSuggest(raw.slice(1));
+      return;
+    }
+    tagSuggestBox.style.display = 'none';
+    var q = raw;
+    if (!indexWrap) return;
+    indexWrap.querySelectorAll('.branch-row').forEach(function(r) {
+      var txt = r.innerText.toLowerCase();
+      var show = !q || txt.includes(q);
+      r.style.display = show ? '' : 'none';
+      if (show) hlApply(r, q);
+      else r.querySelectorAll('.s-hl').forEach(function(el) {
         el.parentNode.replaceChild(document.createTextNode(el.textContent), el);
       });
-      container.normalize();
-      if (!q) return;
-      var re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
-      var walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
-        acceptNode: function(n) {
-          var tag = n.parentNode.nodeName;
-          return (tag === 'SCRIPT' || tag === 'STYLE') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
-        }
-      });
-      var nodes = [];
-      while (walker.nextNode()) nodes.push(walker.currentNode);
-      nodes.forEach(function(node) {
-        if (!node.textContent.toLowerCase().includes(q)) return;
-        var span = document.createElement('span');
-        span.innerHTML = node.textContent.replace(re, '<mark class="s-hl">$1</mark>');
-        node.parentNode.replaceChild(span, node);
-      });
-    }
-    var _searchComposing = false;
-    searchBarEl.addEventListener('compositionstart', function() { _searchComposing = true; });
-    searchBarEl.addEventListener('compositionend', function() {
-      _searchComposing = false;
-      searchBarEl.dispatchEvent(new Event('input'));
-    });
-    searchBarEl.oninput = function(e) {
-      if (_searchComposing) return;
-      var raw = searchBarEl.value.trim().toLowerCase();
-      if (raw.indexOf('#') === 0) {
-        tagSuggestBox.style.display = 'block';
-        if (indexWrap) indexWrap.querySelectorAll('.branch-row').forEach(function(r) { r.style.display = ''; });
-        renderTagSuggest(raw.slice(1));
-        return;
-      }
-      tagSuggestBox.style.display = 'none';
-      var q = raw;
-      if (!indexWrap) return;
-      indexWrap.querySelectorAll('.branch-row').forEach(function(r) {
-        var txt = r.innerText.toLowerCase();
-        var show = !q || txt.includes(q);
-        r.style.display = show ? '' : 'none';
-        if (show) hlApply(r, q);
-        else r.querySelectorAll('.s-hl').forEach(function(el) {
-          el.parentNode.replaceChild(document.createTextNode(el.textContent), el);
-        });
-      });
-    };
-    searchBarEl.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') { _closeSearch(); return; }
-      if (e.key === 'Enter') {
-        var q = searchBarEl.value.trim().toLowerCase();
-        if (q.indexOf('#') === 0 && q.length > 1) {
-          _setTagFilter(q.slice(1));
-          _closeSearch();
-        }
-      }
     });
   };
-  hdrActions.appendChild(searchBtn);
+  searchBarEl.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') { e.stopPropagation(); _closeSearch(); return; }
+    if (e.key === 'Enter') {
+      var q = searchBarEl.value.trim().toLowerCase();
+      if (q.indexOf('#') === 0 && q.length > 1) {
+        _setTagFilter(q.slice(1));
+        _closeSearch();
+      }
+    }
+  });
+
+  // 단축키: '/' 또는 Cmd/Ctrl + K 로 검색 열기, Esc 로 닫기
+  function _searchKeyHandler(e) {
+    if (!document.body.contains(searchBox)) {
+      document.removeEventListener('keydown', _searchKeyHandler);
+      return;
+    }
+    var tag = e.target && e.target.tagName;
+    var isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable);
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (_searchOpen) _closeSearch();
+      else _openSearch();
+      return;
+    }
+    if (e.key === '/' && !isTyping && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      _openSearch();
+      return;
+    }
+    if (e.key === 'Escape' && _searchOpen) {
+      _closeSearch();
+    }
+  }
+  document.addEventListener('keydown', _searchKeyHandler);
+  hdrActions.appendChild(searchBox);
   hdr.appendChild(hdrActions);
 
   // 두 헤더를 하나의 fixed 래퍼로 묶기 (나중에 colHdr도 여기에 추가됨)
