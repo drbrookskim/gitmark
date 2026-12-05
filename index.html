@@ -296,6 +296,91 @@
         background: rgba(0,117,74,.10);
         will-change: transform;
       }
+      /* ── CountBadge (SmoothUI 스타일) ───────────────────────── */
+      .cb-wrap {
+        position: relative;
+        width: 22px;
+        height: 22px;
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .cb-badge {
+        position: absolute;
+        top: -5px;
+        right: -6px;
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: #ef4444;
+        color: #fff;
+        border: 1.5px solid var(--paper);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+        transform: scale(0);
+        opacity: 0;
+        transition: transform .35s cubic-bezier(.34,1.56,.64,1), opacity .2s ease;
+      }
+      .cb-badge.show {
+        transform: scale(1);
+        opacity: 1;
+      }
+      .cb-badge.pop {
+        animation: cb-pop .32s cubic-bezier(.34,1.56,.64,1);
+      }
+      @keyframes cb-pop {
+        0% { transform: scale(.8); }
+        55% { transform: scale(1.22); }
+        100% { transform: scale(1); }
+      }
+      /* ── 사이드 알림 팝오버 ─────────────────────────────────── */
+      .side-notif-pop {
+        position: fixed;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 300px;
+        max-height: 400px;
+        display: flex;
+        flex-direction: column;
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        box-shadow: 0 12px 32px rgba(0,0,0,.18);
+        z-index: 40;
+        overflow: hidden;
+        animation: fi .14s ease;
+      }
+      .side-notif-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .side-notif-list {
+        overflow-y: auto;
+        max-height: 320px;
+        padding: 4px 0;
+      }
+      .side-notif-item {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border-sub);
+      }
+      .side-notif-item:last-child { border-bottom: none; }
     }
     .sticky-header {
       position: sticky; top: 0; z-index: 10;
@@ -390,14 +475,16 @@
       justify-content: center; font-weight: 500; flex-shrink: 0;
     }
     .like-btn {
-      cursor: pointer; display: flex; align-items: center; gap: 4px;
+      cursor: pointer; display: flex; align-items: center; gap: 5px;
       font-size: 11px; font-family: 'Inter', 'Noto Sans KR', sans-serif;
-      padding: 3px 10px; border-radius: 20px;
+      padding: 4px 10px; border-radius: 20px;
       border: 0.5px solid var(--border);
       background: var(--bg-elevated);
+      color: var(--text-muted);
+      overflow: visible;
       transition: color .15s, border-color .15s, background .15s;
     }
-    .like-btn.liked { color: var(--accent); border-color: var(--accent); background: rgba(0,117,74,.08); }
+    .like-btn.liked { color: #ff4d6d; border-color: rgba(255,77,109,.45); background: rgba(255,77,109,.08); }
 
     /* ── 새 카드 스타일 ─────────────────────────────────────────── */
     .gcard {
@@ -431,9 +518,18 @@
     .gc-foot-spacer { flex: 1; }
     .gc-icon-btn { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-size: 13.8px; font-family: 'Inter','Noto Sans KR',sans-serif; padding: 4px 9px; border-radius: 100px; border: 1px solid transparent; background: transparent; color: var(--card-text-muted); transition: all .15s; }
     .gc-icon-btn:hover { background: var(--card-surface); }
-    .gc-like-btn { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-size: 13.8px; font-family: 'Inter','Noto Sans KR',sans-serif; padding: 4px 9px; border-radius: 100px; border: 1px solid transparent; background: transparent; color: var(--card-text-muted); transition: all .15s; }
+    .gc-like-btn { cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-size: 13.8px; font-family: 'Inter','Noto Sans KR',sans-serif; padding: 4px 9px; border-radius: 100px; border: 1px solid transparent; background: transparent; color: var(--card-text-muted); overflow: visible; transition: all .15s; }
     .gc-like-btn:hover { background: var(--card-surface); }
-    .gc-like-btn.liked { color: var(--accent); background: rgba(0,117,74,.10); border-color: rgba(0,117,74,.28); }
+    .gc-like-btn.liked { color: #ff4d6d; background: rgba(255,77,109,.10); border-color: rgba(255,77,109,.28); }
+    /* ── Like Burst ───────────────────────────────────────────── */
+    .lb-hw { position: relative; width: 18px; height: 18px; flex: none; display: inline-block; }
+    .lb-heart { position: absolute; inset: 0; width: 18px; height: 18px; overflow: visible; will-change: transform; display: block; }
+    .lb-hp { fill: transparent; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
+    .lb-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+    .lb-burst i { position: absolute; left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; opacity: 0; will-change: transform, opacity; }
+    .lb-num { position: relative; height: 18px; overflow: hidden; font-variant-numeric: tabular-nums; display: inline-block; }
+    .lb-col { display: flex; flex-direction: column; will-change: transform; }
+    .lb-col b { display: block; height: 18px; line-height: 18px; font-weight: 600; }
     /* URL tab above link card */
     .gurl-tab { font: 500 10.5px 'JetBrains Mono',monospace; color: var(--card-text-muted); background: var(--card-surface); border: 1px solid var(--card-border); border-bottom: none; border-radius: 9px 9px 0 0; padding: 4px 12px; margin-left: 16px; display: inline-block; max-width: 78%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
     .gurl-tab:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
@@ -744,6 +840,147 @@ function heartIcon(liked) {
     ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="display:block;"><path d="M12.1 21.35l-1.1-1.05C5.14 15.24 2 12.39 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.89-3.14 6.74-8.9 11.8l-1.4 1.05z"/></svg>'
     : '<i class="ti ti-heart" style="font-size:16px;"></i>';
 }
+
+// Like Burst: 온디맨드 단일 rAF 루프로 카드/상세 좋아요 버튼에 스프링 애니메이션 적용
+var LikeBurst = (function() {
+  var COLORS = ['#ff4d6d', '#ff9f0a', '#ffd23f', '#34d17a', '#3ec9ff', '#c69bff', '#ff6ad5', '#ff4d6d'];
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var active = [];
+  var rafId = 0;
+  var lastNow = 0;
+
+  function S(x, k, c) { return { x: x, v: 0, t: x, k: k, c: reduce ? 2 * Math.sqrt(k) : c }; }
+  function step(s, dt) { var a = -s.k * (s.x - s.t) - s.c * s.v; s.v += a * dt; s.x += s.v * dt; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function settled(s) { return Math.abs(s.x - s.t) < 0.001 && Math.abs(s.v) < 0.005; }
+
+  function wake(inst) {
+    if (active.indexOf(inst) === -1) active.push(inst);
+    if (!rafId) {
+      lastNow = performance.now();
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function tick(now) {
+    var dt = Math.min((now - lastNow) / 1000, 1 / 30);
+    lastNow = now;
+    for (var i = active.length - 1; i >= 0; i--) {
+      var inst = active[i];
+      if (!document.body.contains(inst.btn)) { active.splice(i, 1); continue; }
+      inst.bt += dt;
+      var sub = 4;
+      for (var k = 0; k < sub; k++) {
+        var sdt = dt / sub;
+        step(inst.H, sdt);
+        step(inst.F, sdt);
+        step(inst.N, sdt);
+      }
+      inst.render();
+      if (inst.bt >= 0.55 && settled(inst.H) && settled(inst.F) && settled(inst.N)) {
+        inst.H.x = inst.H.t; inst.H.v = 0;
+        inst.F.x = inst.F.t; inst.F.v = 0;
+        inst.N.x = inst.N.t; inst.N.v = 0;
+        inst.render();
+        active.splice(i, 1);
+      }
+    }
+    if (active.length) rafId = requestAnimationFrame(tick);
+    else rafId = 0;
+  }
+
+  function attach(btn, initLiked, initCount, onToggle) {
+    var count = Math.max(0, parseInt(initCount, 10) || 0);
+    var on = !!initLiked;
+    var baseCount = on ? Math.max(0, count - 1) : count;
+
+    btn.setAttribute('aria-pressed', String(on));
+    btn.classList.toggle('liked', on);
+    btn.innerHTML = [
+      '<span class="lb-hw">',
+        '<span class="lb-burst"></span>',
+        '<svg class="lb-heart" viewBox="0 0 24 24" aria-hidden="true">',
+          '<path class="lb-hp" d="M12 20.3s-7.6-4.6-9.2-9.4C1.7 7.6 3.9 4.5 7.1 4.5c2 0 3.6 1.1 4.9 3 1.3-1.9 2.9-3 4.9-3 3.2 0 5.4 3.1 4.3 6.4-1.6 4.8-9.2 9.4-9.2 9.4z"/>',
+        '</svg>',
+      '</span>',
+      '<span class="lb-num"><span class="lb-col"><b>' + baseCount + '</b><b>' + (baseCount + 1) + '</b></span></span>'
+    ].join('');
+
+    var heart = btn.querySelector('.lb-heart');
+    var hp = btn.querySelector('.lb-hp');
+    var burst = btn.querySelector('.lb-burst');
+    var col = btn.querySelector('.lb-col');
+    var bEls = col.querySelectorAll('b');
+
+    var dots = COLORS.map(function(c, i) {
+      var el = document.createElement('i');
+      el.style.background = c;
+      burst.appendChild(el);
+      return { el: el, a: (i / COLORS.length) * Math.PI * 2 + 0.2 };
+    });
+
+    var inst = {
+      btn: btn,
+      H: S(1, 520, 13),
+      F: S(on ? 1 : 0, 300, 26),
+      N: S(on ? 1 : 0, 260, 20),
+      bt: 9,
+      render: function() {
+        var sq = inst.H.x;
+        heart.style.transform = 'scale(' + (sq * (2 - Math.min(sq, 1.15))).toFixed(4) + ',' + sq.toFixed(4) + ')';
+        var f = clamp(inst.F.x, 0, 1);
+        hp.style.fill = 'color-mix(in srgb, #ff4d6d ' + (f * 100).toFixed(1) + '%, transparent)';
+        hp.style.stroke = f > 0.5 ? '#ff4d6d' : '';
+        var k = clamp(inst.bt / 0.55, 0, 1), e = 1 - Math.pow(1 - k, 3);
+        for (var i = 0; i < dots.length; i++) {
+          var r = 7 + e * (15 + (i % 2) * 4);
+          dots[i].el.style.opacity = (reduce || k >= 1) ? '0' : (1 - k * k).toFixed(3);
+          dots[i].el.style.transform = 'translate(' + (Math.cos(dots[i].a) * r).toFixed(2) + 'px,' + (Math.sin(dots[i].a) * r).toFixed(2) + 'px) scale(' + (1 - 0.7 * k).toFixed(3) + ')';
+        }
+        col.style.transform = 'translateY(' + (-18 * inst.N.x).toFixed(2) + 'px)';
+      }
+    };
+
+    function setState(nextOn, nextCount) {
+      if (typeof nextCount === 'number') {
+        baseCount = nextOn ? Math.max(0, nextCount - 1) : Math.max(0, nextCount);
+        bEls[0].textContent = String(baseCount);
+        bEls[1].textContent = String(baseCount + 1);
+      }
+      on = !!nextOn;
+      btn.setAttribute('aria-pressed', String(on));
+      btn.classList.toggle('liked', on);
+      if (on) {
+        inst.H.x = 0.6; inst.H.v = 9;
+        inst.F.t = 1; inst.N.t = 1;
+        inst.bt = reduce ? 9 : 0;
+      } else {
+        inst.H.x = 0.85; inst.H.v = 3;
+        inst.F.t = 0; inst.N.t = 0;
+      }
+      wake(inst);
+    }
+
+    inst.render();
+
+    btn.onclick = function(e) {
+      if (e) e.stopPropagation();
+      var nextOn = !on;
+      setState(nextOn);
+      if (onToggle) {
+        Promise.resolve(onToggle(nextOn)).then(function(serverOn) {
+          if (typeof serverOn === 'boolean' && serverOn !== on) {
+            setState(serverOn);
+          }
+        });
+      }
+    };
+
+    return { setState: setState };
+  }
+
+  return { attach: attach };
+})();
 
 function avatar(nick, size) {
   size = size || 36;
@@ -1262,8 +1499,106 @@ var syncDesktopSidebar = (function() {
     { path: '/',        label: 'feed',    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>' },
     { path: '/write',   label: 'mark',    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1 1-4Z"/><path d="m14 7 3 3"/></svg>' },
     { path: '/my',      label: 'history', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>' },
+    { path: null,       label: 'alerts',  isAlerts: true, svg: '<span class="cb-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><span class="cb-badge" id="side-alert-badge"></span></span>' },
     { path: '/profile', label: 'my page', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.8-3.2 3.5-5 7-5s6.2 1.8 7 5"/></svg>' }
   ];
+  var PROFILE_IDX = 4;
+  var alertBadgeEl = null;
+  var alertCount = 0;
+  var cachedNotifs = null;
+  var notifPopEl = null;
+  var notifLoadedUid = null;
+
+  function setAlertCount(n) {
+    var next = Math.max(0, parseInt(n, 10) || 0);
+    var changed = next !== alertCount;
+    alertCount = next;
+    if (!alertBadgeEl) return;
+    if (next <= 0) {
+      alertBadgeEl.classList.remove('show', 'pop');
+    } else {
+      alertBadgeEl.textContent = next > 99 ? '99+' : String(next);
+      alertBadgeEl.classList.add('show');
+      if (changed) {
+        alertBadgeEl.classList.remove('pop');
+        void alertBadgeEl.offsetWidth;
+        alertBadgeEl.classList.add('pop');
+      }
+    }
+  }
+
+  function closeNotifPopover() {
+    if (notifPopEl && notifPopEl.parentNode) {
+      notifPopEl.parentNode.removeChild(notifPopEl);
+    }
+    notifPopEl = null;
+  }
+
+  async function refreshAlerts(me) {
+    if (!me || !me.uid) return;
+    try {
+      var { data } = await SB.from('notifications').select('id,type,title,body,created_at').eq('uid', me.uid).order('created_at', { ascending: false }).limit(20);
+      cachedNotifs = data || [];
+      var seenAt = '';
+      try { seenAt = localStorage.getItem('gm-notif-seen-at') || ''; } catch {}
+      var unseen = seenAt
+        ? cachedNotifs.filter(function(n) { return n.created_at > seenAt; }).length
+        : cachedNotifs.length;
+      setAlertCount(unseen);
+    } catch {}
+  }
+
+  function toggleNotifPopover() {
+    if (notifPopEl) { closeNotifPopover(); return; }
+    try { localStorage.setItem('gm-notif-seen-at', new Date().toISOString()); } catch {}
+    setAlertCount(0);
+
+    var pop = document.createElement('div');
+    pop.className = 'side-notif-pop';
+    pop.style.left = (Math.round(W.t) + 32) + 'px';
+
+    var listHtml = (!cachedNotifs || !cachedNotifs.length)
+      ? '<div style="padding:24px 16px;text-align:center;font-size:12px;color:var(--text-dim);">아직 받은 알림이 없어요.</div>'
+      : cachedNotifs.map(function(n) {
+          var ico = n.type === 'connection'
+            ? '<i class="ti ti-git-merge" style="font-size:14px;"></i>'
+            : '<i class="ti ti-calendar-stats" style="font-size:14px;"></i>';
+          return '<div class="side-notif-item">'
+            + '<div style="width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:rgba(0,117,74,.10);color:var(--accent);">' + ico + '</div>'
+            + '<div style="flex:1;min-width:0;">'
+            + '<div style="font-size:12px;color:var(--text);font-weight:600;">' + esc(n.title) + '</div>'
+            + '<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">' + esc(n.body) + '</div>'
+            + '<div style="font-size:10px;color:var(--text-dim);margin-top:3px;font-family:\'JetBrains Mono\',monospace;">' + relTime(new Date(n.created_at).getTime()) + '</div>'
+            + '</div></div>';
+        }).join('');
+
+    pop.innerHTML = [
+      '<div class="side-notif-hdr">',
+        '<span>알림</span>',
+        '<button type="button" id="side-notif-cfg" style="background:none;border:none;cursor:pointer;font-size:11px;color:var(--accent);font-weight:600;">알림 설정 →</button>',
+      '</div>',
+      '<div class="side-notif-list">' + listHtml + '</div>'
+    ].join('');
+
+    pop.querySelector('#side-notif-cfg').onclick = function() {
+      closeNotifPopover();
+      setActive('/profile', false);
+      R.go('/profile');
+    };
+
+    document.body.appendChild(pop);
+    notifPopEl = pop;
+  }
+
+  document.addEventListener('click', function(e) {
+    if (!notifPopEl) return;
+    if (notifPopEl.contains(e.target)) return;
+    if (its[3] && its[3].contains(e.target)) return;
+    closeNotifPopover();
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && notifPopEl) closeNotifPopover();
+  });
 
   function startLoop() {
     if (loopStarted) return;
@@ -1354,9 +1689,14 @@ var syncDesktopSidebar = (function() {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'side-it';
-      btn.setAttribute('data-path', item.path);
+      if (item.path) btn.setAttribute('data-path', item.path);
       btn.innerHTML = item.svg + '<span class="side-lb">' + item.label + '</span>';
-      btn.onclick = function() { setActive(item.path, false); R.go(item.path); };
+      if (item.isAlerts) {
+        alertBadgeEl = btn.querySelector('#side-alert-badge');
+        btn.onclick = function(e) { e.stopPropagation(); toggleNotifPopover(); };
+      } else {
+        btn.onclick = function() { closeNotifPopover(); setActive(item.path, false); R.go(item.path); };
+      }
       listEl.appendChild(btn);
       its.push(btn);
     });
@@ -1372,10 +1712,10 @@ var syncDesktopSidebar = (function() {
   function setActive(activePath, immediate) {
     var activeIdx = 0;
     for (var i = 0; i < ITEMS.length; i++) {
-      var isOn = ITEMS[i].path === activePath;
-      its[i].classList.toggle('on', isOn);
+      var isOn = ITEMS[i].path && ITEMS[i].path === activePath;
+      its[i].classList.toggle('on', !!isOn);
       if (isOn) activeIdx = i;
-      if (i === 3 && lastAvatarUrl && its[i].firstElementChild) {
+      if (i === PROFILE_IDX && lastAvatarUrl && its[i].firstElementChild) {
         its[i].firstElementChild.style.opacity = isOn ? '1' : '0.55';
       }
     }
@@ -1387,6 +1727,7 @@ var syncDesktopSidebar = (function() {
   return function(activePath, me) {
     ensureMounted();
     if (!activePath) {
+      closeNotifPopover();
       sideEl.style.display = 'none';
       return;
     }
@@ -1396,7 +1737,7 @@ var syncDesktopSidebar = (function() {
     var avUrl = me && me.avatar_url ? me.avatar_url : null;
     if (avUrl !== lastAvatarUrl) {
       lastAvatarUrl = avUrl;
-      var profBtn = its[3];
+      var profBtn = its[PROFILE_IDX];
       var firstChild = profBtn.firstElementChild;
       if (avUrl) {
         var img = document.createElement('img');
@@ -1407,9 +1748,14 @@ var syncDesktopSidebar = (function() {
         profBtn.replaceChild(img, firstChild);
       } else {
         var tmp = document.createElement('div');
-        tmp.innerHTML = ITEMS[3].svg;
+        tmp.innerHTML = ITEMS[PROFILE_IDX].svg;
         profBtn.replaceChild(tmp.firstElementChild, firstChild);
       }
+    }
+
+    if (me && me.uid && notifLoadedUid !== me.uid) {
+      notifLoadedUid = me.uid;
+      refreshAlerts(me);
     }
 
     setActive(activePath, wasHidden);
@@ -2224,7 +2570,7 @@ function makeCard(post, me, idx, likedSet, avatarMap) {
     }
   }
 
-  var likeHtml = '<button class="gc-like-btn'+(liked?' liked':'')+'" id="lbtn-'+post.id+'"><span id="lico-'+post.id+'">'+heartIcon(liked)+'</span> <span id="lcnt-'+post.id+'">'+(post.likes_count||0)+'</span></button>';
+  var likeHtml = '<button class="gc-like-btn'+(liked?' liked':'')+'" id="lbtn-'+post.id+'"></button>';
 
   tile.innerHTML = [
     '<div class="gc-body">',
@@ -2274,21 +2620,10 @@ function makeCard(post, me, idx, likedSet, avatarMap) {
   nodeEl.className = 'gnode';
   tile.appendChild(nodeEl);
 
-  tile.querySelector('#lbtn-'+post.id).onclick = async function(e) {
-    e.stopPropagation();
-    var btn = this;
-    var icoEl = document.getElementById('lico-'+post.id);
-    var wasLiked = btn.classList.contains('liked');
-    btn.classList.toggle('liked', !wasLiked);
-    icoEl.innerHTML = heartIcon(!wasLiked);
-    var cntEl = document.getElementById('lcnt-'+post.id);
-    cntEl.textContent = !wasLiked ? (parseInt(cntEl.textContent)||0)+1 : Math.max(0,(parseInt(cntEl.textContent)||0)-1);
+  LikeBurst.attach(tile.querySelector('#lbtn-'+post.id), liked, post.likes_count||0, async function() {
     var { data: nowLiked } = await SB.rpc('toggle_like', { p_post_id: post.id, p_uid: me.uid });
-    if (typeof nowLiked === 'boolean' && nowLiked !== !wasLiked) {
-      btn.classList.toggle('liked', nowLiked);
-      icoEl.innerHTML = heartIcon(nowLiked);
-    }
-  };
+    return nowLiked;
+  });
   var moreBtn = tile.querySelector('#more-'+post.id);
   if (moreBtn) {
     var expanded = false;
@@ -3126,19 +3461,15 @@ async function detailPage(pid, me) {
       '<div style="font-size:11px;color:var(--text-muted);margin-top:3px;">'+relTime(post.upd||post.at)+'</div></div></div>',
       '<div id="d-post-body" style="font-size:15px;color:var(--text-body);line-height:1.7;word-break:break-word;margin-bottom:14px;min-height:1.7em;"></div>',
       '<div style="display:flex;align-items:center;gap:14px;">',
-      '<button class="like-btn'+(liked?' liked':'')+'" id="d-lbtn"><span id="d-lico">'+heartIcon(liked)+'</span><span style="font-size:12px;" id="d-lcnt">'+(post.likes_count||0)+'</span></button>',
+      '<button class="like-btn'+(liked?' liked':'')+'" id="d-lbtn"></button>',
       '<button class="like-btn" id="d-cmtbtn"><i class="ti ti-message-circle"></i><span style="font-size:12px;">댓글</span><span style="display:none;" id="d-cmt-cnt">'+(post.comments_count||0)+'</span></button>',
       me.uid===post.uid ? '<button class="del-btn" id="d-del">삭제</button>' : '',
       '</div>'
     ].join('');
-    postEl.querySelector('#d-lbtn').onclick = async function() {
-      var wasLiked = this.classList.contains('liked');
-      this.classList.toggle('liked', !wasLiked);
-      document.getElementById('d-lico').innerHTML = heartIcon(!wasLiked);
-      var cntEl = document.getElementById('d-lcnt');
-      cntEl.textContent = !wasLiked?(parseInt(cntEl.textContent)||0)+1:Math.max(0,(parseInt(cntEl.textContent)||0)-1);
-      await SB.rpc('toggle_like', { p_post_id: pid, p_uid: me.uid });
-    };
+    LikeBurst.attach(postEl.querySelector('#d-lbtn'), liked, post.likes_count||0, async function() {
+      var { data: nowLiked } = await SB.rpc('toggle_like', { p_post_id: pid, p_uid: me.uid });
+      return nowLiked;
+    });
     if (me.uid===post.uid) {
       postEl.querySelector('#d-del').onclick = function() {
         gModal('이 흔적을 지울까요?<br><span style="font-size:10px;color:var(--text-dim);">60초 후 완전히 사라집니다</span>', async function() {
