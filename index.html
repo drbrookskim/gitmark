@@ -349,6 +349,7 @@
       position: relative;
       display: flex;
       align-items: center;
+      justify-content: center;
       gap: 4px;
       padding: 0 16px;
       border-bottom: 1px solid var(--border);
@@ -3884,7 +3885,9 @@ async function profilePage(me) {
     }
   }
 
+  var currentTabKey = 'noti';
   function activateTab(key, immediate) {
+    currentTabKey = key;
     tabDefs.forEach(function(def) {
       var isOn = def.key === key;
       tabBtns[def.key].classList.toggle('active', isOn);
@@ -4073,7 +4076,7 @@ async function profilePage(me) {
       if (cntBadge) {
         cntBadge.textContent = String(connList.length);
         cntBadge.style.display = connList.length > 0 ? '' : 'none';
-        if (tabBtns.connections.classList.contains('active')) moveIndicator('connections', true);
+        moveIndicator(currentTabKey, true);
       }
 
       if (!connList.length) {
