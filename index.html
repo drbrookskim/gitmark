@@ -342,6 +342,94 @@
         100% { transform: scale(1); }
       }
     }
+
+    /* ── SmoothUI Tabs (underline) & Connections ──────────────── */
+    .sm-tabs { width: 100%; }
+    .sm-tabs-list {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--paper);
+    }
+    .sm-tab {
+      position: relative;
+      background: none;
+      border: 0;
+      padding: 12px 12px;
+      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: color .2s ease;
+    }
+    .sm-tab:hover { color: var(--text); }
+    .sm-tab.active { color: var(--text); font-weight: 600; }
+    .sm-tab-cnt {
+      font-size: 10px;
+      font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      color: var(--text-muted);
+    }
+    .sm-tab.active .sm-tab-cnt {
+      background: rgba(0,117,74,.12);
+      color: var(--accent);
+    }
+    .sm-tabs-indicator {
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--accent);
+      pointer-events: none;
+      transition: transform .28s cubic-bezier(.16,1,.3,1), width .28s cubic-bezier(.16,1,.3,1);
+    }
+    .sm-tabs-panel { display: none; }
+    .sm-tabs-panel.active {
+      display: block;
+      animation: sm-panel-in .22s cubic-bezier(.16,1,.3,1) both;
+    }
+    @keyframes sm-panel-in {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .conn-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 0.5px solid var(--border-sub);
+      transition: background .12s;
+    }
+    .conn-row:hover { background: var(--bg-elevated); }
+    .conn-row:last-child { border-bottom: none; }
+    .conn-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 5px;
+    }
+    .conn-chip {
+      font: 600 10px 'JetBrains Mono', monospace;
+      color: var(--accent);
+      background: rgba(0,117,74,.08);
+      padding: 2px 6px;
+      border-radius: 999px;
+    }
+    .conn-chip.cmt {
+      color: var(--text-muted);
+      background: var(--bg-surface);
+    }
     .sticky-header {
       position: sticky; top: 0; z-index: 10;
       background: var(--paper); border-bottom: 1px solid var(--rail);
@@ -3748,18 +3836,72 @@ async function profilePage(me) {
   renderProf(false);
   wrap.appendChild(prof);
 
-  // 알림 설정 섹션
+  // ── SmoothUI Tabs (Noti / Theme / Connections) ─────────────────
+  var tabsRoot = document.createElement('div');
+  tabsRoot.className = 'sm-tabs';
+
+  var tabsList = document.createElement('div');
+  tabsList.className = 'sm-tabs-list';
+  tabsList.setAttribute('role', 'tablist');
+
+  var tabDefs = [
+    { key: 'noti', label: 'Noti' },
+    { key: 'theme', label: 'Theme' },
+    { key: 'connections', label: 'Connections', countId: 'sm-conn-cnt' }
+  ];
+  var tabBtns = {};
+  var tabPanels = {};
+  var indicator = document.createElement('span');
+  indicator.className = 'sm-tabs-indicator';
+
+  tabDefs.forEach(function(def) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sm-tab';
+    b.setAttribute('role', 'tab');
+    b.innerHTML = '<span>' + def.label + '</span>' + (def.countId ? '<span class="sm-tab-cnt" id="' + def.countId + '" style="display:none;">0</span>' : '');
+    b.onclick = function() { activateTab(def.key); };
+    tabsList.appendChild(b);
+    tabBtns[def.key] = b;
+
+    var panel = document.createElement('div');
+    panel.className = 'sm-tabs-panel';
+    panel.setAttribute('role', 'tabpanel');
+    tabPanels[def.key] = panel;
+  });
+  tabsList.appendChild(indicator);
+  tabsRoot.appendChild(tabsList);
+
+  function moveIndicator(key, immediate) {
+    var btn = tabBtns[key];
+    if (!btn) return;
+    if (immediate) indicator.style.transition = 'none';
+    indicator.style.width = btn.offsetWidth + 'px';
+    indicator.style.transform = 'translateX(' + btn.offsetLeft + 'px)';
+    if (immediate) {
+      void indicator.offsetWidth;
+      indicator.style.transition = '';
+    }
+  }
+
+  function activateTab(key, immediate) {
+    tabDefs.forEach(function(def) {
+      var isOn = def.key === key;
+      tabBtns[def.key].classList.toggle('active', isOn);
+      tabBtns[def.key].setAttribute('aria-selected', String(isOn));
+      tabPanels[def.key].classList.toggle('active', isOn);
+    });
+    moveIndicator(key, immediate);
+  }
+
+  // 1) Noti 패널
   var notifSec = document.createElement('div');
-  notifSec.style.cssText = 'border-bottom:0.5px solid var(--border);padding:4px 0 6px;';
-  var notifHdr = document.createElement('div');
-  notifHdr.style.cssText = 'padding:10px 16px 4px;font-size:9px;color:var(--text-dim);letter-spacing:.12em;font-family:"Inter","Noto Sans KR",sans-serif;';
-  notifHdr.textContent = 'NOTIFICATIONS';
-  notifSec.appendChild(notifHdr);
+  notifSec.style.cssText = 'padding:8px 0 12px;';
 
   var notifRow = document.createElement('div');
-  notifRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:9px 16px;gap:10px;';
+  notifRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:12px 16px;gap:10px;';
   var notifLabelWrap = document.createElement('div');
-  notifLabelWrap.innerHTML = '<div style="font-size:12px;color:var(--text);">알림 받기</div><div style="font-size:10px;color:var(--text-dim);margin-top:2px;">새로운 연결과 하루 요약을 푸시로 받아요</div>';
+  notifLabelWrap.innerHTML = '<div style="font-size:12.5px;font-weight:500;color:var(--text);">알림 받기</div><div style="font-size:11px;color:var(--text-dim);margin-top:3px;">새로운 연결과 하루 요약을 푸시로 받아요</div>';
   var notifToggle = document.createElement('div');
   notifToggle.id = 'notif-toggle';
   notifToggle.style.cssText = 'width:42px;height:24px;border-radius:100px;background:var(--border);position:relative;cursor:pointer;transition:background .2s;flex-shrink:0;';
@@ -3812,20 +3954,16 @@ async function profilePage(me) {
       await doSubscribe();
     };
   })();
-  wrap.appendChild(notifSec);
+  tabPanels.noti.appendChild(notifSec);
 
-  // 테마 설정 섹션
+  // 2) Theme 패널
   var themeOpts = [
     { key: 'light',  label: 'light',         svg: _SVG_SUN },
     { key: 'dark',   label: 'dark',           svg: _SVG_MOON },
     { key: 'system', label: 'system setting', svg: _SVG_SYSTEM }
   ];
   var themeSec = document.createElement('div');
-  themeSec.style.cssText = 'border-bottom:0.5px solid var(--border);padding:4px 0 6px;';
-  var themeHdr = document.createElement('div');
-  themeHdr.style.cssText = 'padding:10px 16px 4px;font-size:9px;color:var(--text-dim);letter-spacing:.12em;font-family:"Inter","Noto Sans KR",sans-serif;';
-  themeHdr.textContent = 'THEME';
-  themeSec.appendChild(themeHdr);
+  themeSec.style.cssText = 'padding:8px 0 12px;';
 
   function renderThemeRows() {
     var cur = S.theme();
@@ -3833,7 +3971,7 @@ async function profilePage(me) {
     themeOpts.forEach(function(opt) {
       var row = document.createElement('button');
       row.className = 'theme-opt-row';
-      row.style.cssText = 'display:flex;align-items:center;width:100%;background:none;border:none;padding:9px 16px;cursor:pointer;font-family:"Inter","Noto Sans KR",sans-serif;font-size:11px;color:var(--text);gap:10px;text-align:left;transition:background .12s;';
+      row.style.cssText = 'display:flex;align-items:center;width:100%;background:none;border:none;padding:11px 16px;cursor:pointer;font-family:"Inter","Noto Sans KR",sans-serif;font-size:12px;color:var(--text);gap:10px;text-align:left;transition:background .12s;';
       row.onmouseenter = function(){ row.style.background = 'var(--bg-elevated)'; };
       row.onmouseleave = function(){ row.style.background = 'none'; };
 
@@ -3850,7 +3988,7 @@ async function profilePage(me) {
       if (cur === opt.key) {
         var chk = document.createElement('span');
         chk.textContent = '✓';
-        chk.style.cssText = 'font-size:13px;color:var(--text-dim);';
+        chk.style.cssText = 'font-size:13px;color:var(--accent);font-weight:700;';
         row.appendChild(chk);
       }
 
@@ -3863,7 +4001,131 @@ async function profilePage(me) {
     });
   }
   renderThemeRows();
-  wrap.appendChild(themeSec);
+  tabPanels.theme.appendChild(themeSec);
+
+  // 3) Connections 패널 (공통 해시태그 및 댓글로 연결된 사용자 리스트)
+  var connSec = document.createElement('div');
+  connSec.style.cssText = 'padding:4px 0 12px;';
+  connSec.innerHTML = '<div style="padding:28px 16px;text-align:center;font-size:11.5px;color:var(--text-dim);">연결된 사용자를 불러오는 중…</div>';
+  tabPanels.connections.appendChild(connSec);
+
+  (async function() {
+    try {
+      var now60m = Date.now() - 60000;
+      var [postsRes, cmtsRes] = await Promise.all([
+        SB.from('posts').select('id,uid,nick,pseudo,tags,at').or('del.is.null,del.gt.' + now60m).order('at', { ascending: false }).limit(250),
+        SB.from('comments').select('uid,post_id,at').or('del.is.null,del.gt.' + now60m).order('at', { ascending: false }).limit(300)
+      ]);
+      var allPosts = postsRes.data || [];
+      var allCmts = cmtsRes.data || [];
+
+      var myTags = new Set();
+      var myPostIds = new Set();
+      var postAuthorMap = {};
+      allPosts.forEach(function(p) {
+        postAuthorMap[p.id] = p.uid;
+        if (p.uid === me.uid) {
+          myPostIds.add(p.id);
+          (p.tags || []).forEach(function(t) { myTags.add(t); });
+        }
+      });
+
+      var connMap = {};
+      function ensureConn(uid, nick, pseudo) {
+        if (!connMap[uid]) {
+          connMap[uid] = { uid: uid, nick: nick || '익명', pseudo: !!pseudo, tags: new Set(), cmtCount: 0, latestAt: 0 };
+        }
+        return connMap[uid];
+      }
+
+      allPosts.forEach(function(p) {
+        if (!p.uid || p.uid === me.uid) return;
+        var matched = (p.tags || []).filter(function(t) { return myTags.has(t); });
+        if (matched.length) {
+          var c = ensureConn(p.uid, p.nick, p.pseudo);
+          matched.forEach(function(t) { c.tags.add(t); });
+          if (p.at > c.latestAt) c.latestAt = p.at;
+        }
+      });
+
+      allCmts.forEach(function(cm) {
+        if (!cm.uid) return;
+        var postUid = postAuthorMap[cm.post_id];
+        if (myPostIds.has(cm.post_id) && cm.uid !== me.uid) {
+          var c1 = ensureConn(cm.uid, null, false);
+          c1.cmtCount += 1;
+          if ((cm.at || 0) > c1.latestAt) c1.latestAt = cm.at || 0;
+        } else if (cm.uid === me.uid && postUid && postUid !== me.uid) {
+          var c2 = ensureConn(postUid, null, false);
+          c2.cmtCount += 1;
+          if ((cm.at || 0) > c2.latestAt) c2.latestAt = cm.at || 0;
+        }
+      });
+
+      var connList = Object.keys(connMap).map(function(k) { return connMap[k]; });
+      connList.sort(function(a, b) {
+        var sa = a.tags.size * 2 + a.cmtCount;
+        var sb = b.tags.size * 2 + b.cmtCount;
+        return sb !== sa ? sb - sa : b.latestAt - a.latestAt;
+      });
+
+      var cntBadge = tabsList.querySelector('#sm-conn-cnt');
+      if (cntBadge) {
+        cntBadge.textContent = String(connList.length);
+        cntBadge.style.display = connList.length > 0 ? '' : 'none';
+        if (tabBtns.connections.classList.contains('active')) moveIndicator('connections', true);
+      }
+
+      if (!connList.length) {
+        connSec.innerHTML = '<div style="padding:36px 16px;text-align:center;font-size:12px;line-height:1.6;color:var(--text-dim);">아직 연결된 사용자가 없어요.<br>같은 해시태그로 글을 남기거나 댓글로 이야기를 나눠보세요.</div>';
+        return;
+      }
+
+      var uids = connList.map(function(u) { return u.uid; });
+      var { data: profs } = await SB.rpc('get_public_profiles', { user_ids: uids });
+      var profMap = {};
+      (profs || []).forEach(function(pr) { profMap[pr.id] = pr; });
+
+      connSec.innerHTML = '';
+      connList.forEach(function(u) {
+        var pr = profMap[u.uid] || {};
+        var dispNick = pr.nick || u.nick;
+        var dispPseudo = typeof pr.pseudo === 'boolean' ? pr.pseudo : u.pseudo;
+        var avHtml = pr.avatar_url
+          ? '<img src="' + esc(pr.avatar_url) + '" referrerpolicy="no-referrer" style="width:36px;height:36px;border-radius:50%;object-fit:cover;border:0.5px solid var(--border);flex-shrink:0;">'
+          : avatar(dispNick, 36);
+
+        var row = document.createElement('div');
+        row.className = 'conn-row';
+        row.style.cursor = 'pointer';
+        row.onclick = function() { showProfilePopup(u.uid); };
+
+        var chipsHtml = Array.from(u.tags).slice(0, 4).map(function(t) {
+          return '<span class="conn-chip">#' + esc(t) + '</span>';
+        }).join('');
+        if (u.tags.size > 4) {
+          chipsHtml += '<span class="conn-chip">+' + (u.tags.size - 4) + '</span>';
+        }
+        if (u.cmtCount > 0) {
+          chipsHtml += '<span class="conn-chip cmt">댓글 ' + u.cmtCount + '</span>';
+        }
+
+        row.innerHTML = avHtml
+          + '<div style="flex:1;min-width:0;">'
+            + '<div style="font-size:13px;font-weight:600;color:var(--text);">' + esc(dispNick) + (dispPseudo ? ' <span style="color:#ca8a04;font-size:10px;">(가명)</span>' : '') + '</div>'
+            + (pr.status_msg ? '<div style="font-size:11px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(pr.status_msg) + '</div>' : '')
+            + '<div class="conn-tags">' + chipsHtml + '</div>'
+          + '</div>';
+        connSec.appendChild(row);
+      });
+    } catch (err) {
+      connSec.innerHTML = '<div style="padding:32px 16px;text-align:center;font-size:11.5px;color:var(--text-dim);">연결 목록을 불러오지 못했어요.</div>';
+    }
+  })();
+
+  tabDefs.forEach(function(def) { tabsRoot.appendChild(tabPanels[def.key]); });
+  wrap.appendChild(tabsRoot);
+  requestAnimationFrame(function() { activateTab('noti', true); });
 
   wrap.appendChild(tabBar('/profile', me));
   return wrap;
