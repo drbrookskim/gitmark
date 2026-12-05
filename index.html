@@ -523,6 +523,87 @@
       max-height: 220px;
       overflow-y: auto;
     }
+
+    /* ── Obsidian Connection Graph View ───────────────────────── */
+    .graph-wrap {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .graph-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    .graph-canvas.dragging { cursor: grabbing; }
+    .graph-canvas.pointer { cursor: pointer; }
+    .graph-hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 15;
+      flex-wrap: wrap;
+    }
+    .graph-hud-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 10px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.08);
+    }
+    .graph-pill-btn {
+      background: none;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font: 500 11px 'JetBrains Mono', monospace;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .graph-pill-btn:hover { color: var(--text); background: var(--bg-surface); }
+    .graph-pill-btn.on { color: var(--accent); background: rgba(0,117,74,.10); border-color: rgba(0,117,74,.28); }
+    .graph-search-inp {
+      background: none;
+      border: none;
+      outline: none;
+      width: 120px;
+      font: 400 11.5px 'JetBrains Mono', monospace;
+      color: var(--text);
+    }
+    .graph-search-inp::placeholder { color: var(--text-dim); }
+    .graph-inspector {
+      position: absolute;
+      right: 16px;
+      bottom: 74px;
+      width: min(320px, calc(100vw - 32px));
+      max-height: 52vh;
+      overflow-y: auto;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.18);
+      z-index: 18;
+      animation: sm-panel-in .18s ease both;
+    }
+    @media (min-width: 768px) {
+      .graph-inspector { bottom: 20px; }
+    }
     .sticky-header {
       position: sticky; top: 0; z-index: 10;
       background: var(--paper); border-bottom: 1px solid var(--rail);
@@ -1562,6 +1643,7 @@ var R = {
     if (p === '/write') { newPage = writePage(me); sidePath = '/write'; }
     else if (p.indexOf('/post/') === 0) newPage = await detailPage(p.slice(6), me);
     else if (p === '/my') { newPage = await myPage(me); sidePath = '/my'; }
+    else if (p === '/graph') { newPage = await graphPage(me); sidePath = '/graph'; }
     else if (p === '/notifications') { newPage = await notificationsPage(me); sidePath = '/notifications'; }
     else if (p === '/profile') { newPage = await profilePage(me); sidePath = '/profile'; }
     else { newPage = await feedPage(me); sidePath = '/'; }
@@ -1641,10 +1723,11 @@ var syncDesktopSidebar = (function() {
     { path: '/',              label: 'feed',    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>' },
     { path: '/write',         label: 'mark',    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1 1-4Z"/><path d="m14 7 3 3"/></svg>' },
     { path: '/my',            label: 'history', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>' },
+    { path: '/graph',         label: 'graph',   svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.3 11 15.2 7.5M8.3 13l6.9 3.5"/></svg>' },
     { path: '/notifications', label: 'alerts',  isAlerts: true, svg: '<span class="cb-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><span class="cb-badge" id="side-alert-badge"></span></span>' },
     { path: '/profile',       label: 'my page', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.8-3.2 3.5-5 7-5s6.2 1.8 7 5"/></svg>' }
   ];
-  var PROFILE_IDX = 4;
+  var PROFILE_IDX = 5;
   var alertBadgeEl = null;
   var alertCount = 0;
   var notifLoadedUid = null;
@@ -3789,6 +3872,659 @@ async function detailPage(pid, me) {
   return wrap;
 }
 
+// ── Connection Graph (Obsidian Graph View) ───────────────────────────
+async function graphPage(me) {
+  var wrap = document.createElement('div');
+  wrap.className = 'screen graph-wrap';
+
+  var hudTop = document.createElement('div');
+  hudTop.className = 'graph-hud-top';
+  hudTop.innerHTML = [
+    '<div class="graph-hud-group">',
+      '<button type="button" id="g-back" style="font-size:18px;color:var(--text-muted);background:none;border:none;cursor:pointer;padding:0 4px;line-height:1;">←</button>',
+      '<span style="font:700 13px \'JetBrains Mono\',monospace;color:var(--text);">connection graph</span>',
+      '<span id="g-stats" style="font:400 10.5px \'JetBrains Mono\',monospace;color:var(--text-dim);margin-left:4px;">분석 중…</span>',
+    '</div>',
+    '<div class="graph-hud-group">',
+      '<i class="ti ti-search" style="font-size:12px;color:var(--text-dim);"></i>',
+      '<input id="g-search" class="graph-search-inp" type="text" placeholder="노드/태그 검색…">',
+      '<button type="button" id="g-toggle-tags" class="graph-pill-btn on">#tags</button>',
+      '<button type="button" id="g-reset" class="graph-pill-btn" title="중앙 맞춤">fit</button>',
+    '</div>'
+  ].join('');
+  wrap.appendChild(hudTop);
+
+  hudTop.querySelector('#g-back').onclick = function() { R.go('/'); };
+
+  var canvas = document.createElement('canvas');
+  canvas.className = 'graph-canvas';
+  wrap.appendChild(canvas);
+
+  var inspector = document.createElement('div');
+  inspector.className = 'graph-inspector';
+  inspector.style.display = 'none';
+  wrap.appendChild(inspector);
+
+  wrap.appendChild(tabBar('/graph', me));
+
+  // 1) 데이터 조회: 게시글(본문/태그) + 댓글 + 공개 프로필(소개글/상태메시지)
+  var now60m = Date.now() - 60000;
+  var [postsRes, cmtsRes] = await Promise.all([
+    SB.from('posts').select('id,uid,nick,pseudo,txt,tags,at').or('del.is.null,del.gt.' + now60m).order('at', { ascending: false }).limit(300),
+    SB.from('comments').select('uid,post_id,at').or('del.is.null,del.gt.' + now60m).order('at', { ascending: false }).limit(400)
+  ]);
+  var allPosts = postsRes.data || [];
+  var allCmts = cmtsRes.data || [];
+
+  var userSeed = {};
+  userSeed[me.uid] = { uid: me.uid, nick: me.nick, pseudo: me.pseudo };
+  var postAuthorMap = {};
+  allPosts.forEach(function(p) {
+    postAuthorMap[p.id] = p.uid;
+    if (p.uid && !userSeed[p.uid]) userSeed[p.uid] = { uid: p.uid, nick: p.nick || '익명', pseudo: !!p.pseudo };
+  });
+  allCmts.forEach(function(c) {
+    if (c.uid && !userSeed[c.uid]) userSeed[c.uid] = { uid: c.uid, nick: '익명', pseudo: false };
+  });
+
+  var allUids = Object.keys(userSeed);
+  var profMap = {};
+  if (allUids.length) {
+    var { data: profs } = await SB.rpc('get_public_profiles', { user_ids: allUids });
+    (profs || []).forEach(function(pr) { profMap[pr.id] = pr; });
+  }
+
+  // 2) 소개글(bio, status_msg) + 남긴 글(txt) 한국어/영문 키워드 추출 및 TF-IDF 분석
+  var STOP_EN = { the:1,and:1,for:1,with:1,that:1,this:1,from:1,are:1,was:1,have:1,has:1,not:1,but:1,you:1,your:1,http:1,https:1,www:1,com:1,net:1,org:1,kr:1,html:1 };
+  var STOP_KO = { 그리고:1,하지만:1,그래서:1,그러나:1,오늘:1,내일:1,어제:1,정말:1,진짜:1,그냥:1,너무:1,조금:1,많이:1,하는:1,있는:1,없는:1,되는:1,같은:1,이런:1,저런:1,그런:1,것을:1,것이:1,수도:1,때문:1,위해:1,대한:1,통해:1 };
+  function tokenize(text, weight) {
+    if (!text) return {};
+    var cleaned = String(text)
+      .replace(/https?:\/\/\S+/g, ' ')
+      .replace(/#[a-zA-Z0-9가-힣_]+/g, ' ')
+      .replace(/[^\w가-힣\s]/g, ' ')
+      .toLowerCase();
+    var counts = {};
+    cleaned.split(/\s+/).forEach(function(tok) {
+      if (!tok || tok.length < 2) return;
+      if (/^[0-9]+$/.test(tok)) return;
+      if (/^[a-z0-9_]+$/.test(tok)) {
+        if (tok.length < 3 || STOP_EN[tok]) return;
+      } else {
+        // 조사/어미 간단 정규화
+        tok = tok.replace(/(에서|으로|에게|까지|부터|처럼|보다|라고|이나|는|은|이|가|을|를|에|의|로|와|과|도|만)$/, '');
+        if (tok.length < 2 || STOP_KO[tok]) return;
+      }
+      counts[tok] = (counts[tok] || 0) + weight;
+    });
+    return counts;
+  }
+
+  var userInfo = {};
+  var tagUsers = {}; // tag -> { uid -> count }
+  allUids.forEach(function(uid) {
+    var pr = profMap[uid] || {};
+    var seed = userSeed[uid];
+    userInfo[uid] = {
+      uid: uid,
+      nick: pr.nick || seed.nick || '익명',
+      pseudo: typeof pr.pseudo === 'boolean' ? pr.pseudo : seed.pseudo,
+      avatar_url: pr.avatar_url || null,
+      status_msg: pr.status_msg || '',
+      bio: pr.bio || '',
+      postCount: 0,
+      tags: {},
+      tf: {}
+    };
+    var bioTf = tokenize(pr.bio, 2.2);
+    var stTf = tokenize(pr.status_msg, 1.6);
+    Object.keys(bioTf).forEach(function(k) { userInfo[uid].tf[k] = (userInfo[uid].tf[k] || 0) + bioTf[k]; });
+    Object.keys(stTf).forEach(function(k) { userInfo[uid].tf[k] = (userInfo[uid].tf[k] || 0) + stTf[k]; });
+  });
+
+  allPosts.forEach(function(p) {
+    var u = userInfo[p.uid];
+    if (!u) return;
+    u.postCount += 1;
+    var pTf = tokenize(p.txt, 1);
+    Object.keys(pTf).forEach(function(k) { u.tf[k] = (u.tf[k] || 0) + pTf[k]; });
+    (p.tags || []).forEach(function(t) {
+      u.tags[t] = (u.tags[t] || 0) + 1;
+      if (!tagUsers[t]) tagUsers[t] = {};
+      tagUsers[t][p.uid] = (tagUsers[t][p.uid] || 0) + 1;
+    });
+  });
+
+  // DF 및 TF-IDF 계산
+  var df = {};
+  var N_DOCS = Math.max(1, allUids.length);
+  allUids.forEach(function(uid) {
+    Object.keys(userInfo[uid].tf).forEach(function(k) { df[k] = (df[k] || 0) + 1; });
+  });
+  var tfidf = {};
+  var norms = {};
+  allUids.forEach(function(uid) {
+    var vec = {};
+    var sumSq = 0;
+    var tf = userInfo[uid].tf;
+    Object.keys(tf).forEach(function(k) {
+      if (df[k] < 2) return; // 2명 이상에 등장한 키워드만 유사도 연결에 기여
+      var w = tf[k] * Math.log((N_DOCS + 1) / (df[k] + 0.5));
+      vec[k] = w;
+      sumSq += w * w;
+    });
+    tfidf[uid] = vec;
+    norms[uid] = Math.sqrt(sumSq);
+  });
+
+  // 댓글 상호작용 집계
+  var cmtPair = {}; // "uidA|uidB" -> count
+  allCmts.forEach(function(c) {
+    var author = postAuthorMap[c.post_id];
+    if (!author || !c.uid || author === c.uid) return;
+    var key = author < c.uid ? author + '|' + c.uid : c.uid + '|' + author;
+    cmtPair[key] = (cmtPair[key] || 0) + 1;
+  });
+
+  // 3) 그래프 노드 & 엣지 구성
+  var nodes = [];
+  var nodeMap = {};
+  var edges = [];
+  var adj = {}; // id -> Set(neighborId)
+
+  function addNode(n) {
+    nodes.push(n);
+    nodeMap[n.id] = n;
+    adj[n.id] = new Set();
+  }
+  function addEdge(e) {
+    edges.push(e);
+    if (adj[e.source]) adj[e.source].add(e.target);
+    if (adj[e.target]) adj[e.target].add(e.source);
+  }
+
+  allUids.forEach(function(uid, idx) {
+    var u = userInfo[uid];
+    var ang = (idx / Math.max(1, allUids.length)) * Math.PI * 2;
+    var rad = uid === me.uid ? 0 : 120 + (idx % 3) * 45;
+    var img = null;
+    if (u.avatar_url) {
+      img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'no-referrer';
+      img.src = u.avatar_url;
+    }
+    addNode({
+      id: 'u:' + uid,
+      kind: 'user',
+      uid: uid,
+      label: u.nick,
+      data: u,
+      img: img,
+      x: Math.cos(ang) * rad,
+      y: Math.sin(ang) * rad,
+      vx: 0,
+      vy: 0,
+      r: uid === me.uid ? 20 : 15
+    });
+  });
+
+  var allTags = Object.keys(tagUsers);
+  allTags.forEach(function(t, idx) {
+    var ang = (idx / Math.max(1, allTags.length)) * Math.PI * 2 + 0.35;
+    var cnt = Object.keys(tagUsers[t]).length;
+    addNode({
+      id: 't:' + t,
+      kind: 'tag',
+      tag: t,
+      label: '#' + t,
+      users: tagUsers[t],
+      x: Math.cos(ang) * 210,
+      y: Math.sin(ang) * 210,
+      vx: 0,
+      vy: 0,
+      r: Math.min(13, 6 + cnt * 1.4)
+    });
+    Object.keys(tagUsers[t]).forEach(function(uid) {
+      addEdge({
+        kind: 'user-tag',
+        source: 'u:' + uid,
+        target: 't:' + t,
+        weight: Math.min(3, tagUsers[t][uid])
+      });
+    });
+  });
+
+  // 사용자 ↔ 사용자 관계 분석 (공통 태그 + 댓글 교류 + 소개글/본문 키워드 유사도)
+  for (var i = 0; i < allUids.length; i++) {
+    for (var j = i + 1; j < allUids.length; j++) {
+      var u1 = allUids[i], u2 = allUids[j];
+      var sharedTags = Object.keys(userInfo[u1].tags).filter(function(t) { return !!userInfo[u2].tags[t]; });
+      var pairKey = u1 < u2 ? u1 + '|' + u2 : u2 + '|' + u1;
+      var cmtCnt = cmtPair[pairKey] || 0;
+
+      var v1 = tfidf[u1], v2 = tfidf[u2];
+      var dot = 0;
+      var sharedKwScores = [];
+      Object.keys(v1).forEach(function(k) {
+        if (v2[k]) {
+          var prod = v1[k] * v2[k];
+          dot += prod;
+          sharedKwScores.push({ kw: k, score: prod });
+        }
+      });
+      var sim = (norms[u1] > 0 && norms[u2] > 0) ? dot / (norms[u1] * norms[u2]) : 0;
+      sharedKwScores.sort(function(a, b) { return b.score - a.score; });
+      var topKws = sharedKwScores.slice(0, 4).map(function(x) { return x.kw; });
+
+      if (sharedTags.length > 0 || cmtCnt > 0 || sim >= 0.08) {
+        var weight = sharedTags.length * 1.4 + cmtCnt * 1.2 + sim * 5;
+        addEdge({
+          kind: 'user-user',
+          source: 'u:' + u1,
+          target: 'u:' + u2,
+          weight: Math.min(6, weight),
+          sharedTags: sharedTags,
+          sharedKeywords: topKws,
+          cmtCount: cmtCnt,
+          sim: sim
+        });
+      }
+    }
+  }
+
+  // 연결 수에 따라 사용자 노드 반지름 스케일링
+  nodes.forEach(function(n) {
+    if (n.kind === 'user') {
+      var deg = adj[n.id].size;
+      n.r = Math.min(24, (n.uid === me.uid ? 18 : 13) + Math.sqrt(deg) * 1.8);
+    }
+  });
+
+  var statsEl = hudTop.querySelector('#g-stats');
+  function updateStats(showTags) {
+    var visNodes = showTags ? nodes.length : allUids.length;
+    var visEdges = showTags ? edges.length : edges.filter(function(e) { return e.kind === 'user-user'; }).length;
+    statsEl.textContent = visNodes + ' nodes · ' + visEdges + ' links';
+  }
+
+  // 4) Force-Directed 물리 시뮬레이션 & Canvas 렌더링
+  var showTags = true;
+  var searchQ = '';
+  var cam = { x: 0, y: 0, z: 1 };
+  var hoverNode = null;
+  var selectedNode = null;
+  var dragNode = null;
+  var isPanning = false;
+  var panStart = { x: 0, y: 0, cx: 0, cy: 0 };
+  var pointerMoved = false;
+  var alpha = 1;
+  var rafId = 0;
+
+  updateStats(showTags);
+
+  function cssVar(name, fb) {
+    return getComputedStyle(document.body).getPropertyValue(name).trim() || fb;
+  }
+
+  function resizeCanvas() {
+    var dpr = window.devicePixelRatio || 1;
+    var rect = wrap.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+  }
+  resizeCanvas();
+
+  function screenToWorld(sx, sy) {
+    var rect = canvas.getBoundingClientRect();
+    return {
+      x: (sx - rect.width / 2 - cam.x) / cam.z,
+      y: (sy - rect.height / 2 - cam.y) / cam.z
+    };
+  }
+
+  function findNodeAt(sx, sy) {
+    var w = screenToWorld(sx, sy);
+    for (var i = nodes.length - 1; i >= 0; i--) {
+      var n = nodes[i];
+      if (!showTags && n.kind === 'tag') continue;
+      var dx = w.x - n.x, dy = w.y - n.y;
+      var hitR = n.r + 6 / cam.z;
+      if (dx * dx + dy * dy <= hitR * hitR) return n;
+    }
+    return null;
+  }
+
+  function showInspector(node) {
+    if (!node) { inspector.style.display = 'none'; return; }
+    inspector.style.display = 'block';
+    if (node.kind === 'tag') {
+      var uIds = Object.keys(node.users || {});
+      var usersHtml = uIds.map(function(uid) {
+        var u = userInfo[uid];
+        return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:var(--bg-surface);font:500 11px \'JetBrains Mono\',monospace;color:var(--text);">'
+          + esc(u ? u.nick : '익명') + ' <b style="color:var(--accent);">×' + node.users[uid] + '</b></span>';
+      }).join('');
+      inspector.innerHTML = [
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">',
+          '<span style="font:700 14px \'JetBrains Mono\',monospace;color:var(--accent);">#' + esc(node.tag) + '</span>',
+          '<button type="button" id="gi-close" class="btn-ghost" style="font-size:14px;">✕</button>',
+        '</div>',
+        '<div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">이 태그로 연결된 사용자 ' + uIds.length + '명</div>',
+        '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px;">' + usersHtml + '</div>',
+        '<button type="button" id="gi-feed" style="width:100%;padding:8px;border-radius:10px;border:1px solid var(--accent);background:rgba(0,117,74,.10);color:var(--accent);font:600 11.5px \'JetBrains Mono\',monospace;cursor:pointer;">피드에서 #' + esc(node.tag) + ' 보기 →</button>'
+      ].join('');
+      inspector.querySelector('#gi-close').onclick = function() { selectedNode = null; showInspector(null); };
+      inspector.querySelector('#gi-feed').onclick = function() { _activeTag = node.tag; R.go('/'); };
+      return;
+    }
+
+    var u = node.data;
+    var connEdges = edges.filter(function(e) {
+      return e.kind === 'user-user' && (e.source === node.id || e.target === node.id);
+    }).sort(function(a, b) { return b.weight - a.weight; });
+
+    var connHtml = !connEdges.length
+      ? '<div style="font-size:11px;color:var(--text-dim);">직접 연결된 사용자가 아직 없어요.</div>'
+      : connEdges.slice(0, 6).map(function(e) {
+          var otherId = e.source === node.id ? e.target : e.source;
+          var other = nodeMap[otherId];
+          var reasons = [];
+          (e.sharedTags || []).slice(0, 3).forEach(function(t) { reasons.push('#' + esc(t)); });
+          (e.sharedKeywords || []).slice(0, 3).forEach(function(k) { reasons.push(esc(k)); });
+          if (e.cmtCount) reasons.push('댓글 ' + e.cmtCount);
+          return '<div data-jump="' + esc(otherId) + '" style="padding:7px 9px;border-radius:10px;background:var(--bg-surface);cursor:pointer;margin-bottom:5px;">'
+            + '<div style="font:600 11.5px \'JetBrains Mono\',monospace;color:var(--text);">' + esc(other ? other.label : '') + '</div>'
+            + '<div style="font:400 10.5px \'Inter\',\'Noto Sans KR\',sans-serif;color:var(--accent);margin-top:2px;">' + reasons.join(' · ') + '</div>'
+            + '</div>';
+        }).join('');
+
+    var tagsList = Object.keys(u.tags);
+    var myTagsHtml = !tagsList.length ? '' : '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;">' + tagsList.map(function(t) {
+      return '<span class="conn-chip">#' + esc(t) + '</span>';
+    }).join('') + '</div>';
+
+    inspector.innerHTML = [
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">',
+        '<div style="font:700 14px \'JetBrains Mono\',monospace;color:var(--text);">' + esc(u.nick) + (u.uid === me.uid ? ' <span style="font-size:10px;color:var(--accent);">(me)</span>' : '') + '</div>',
+        '<button type="button" id="gi-close" class="btn-ghost" style="font-size:14px;">✕</button>',
+      '</div>',
+      u.status_msg ? '<div style="font-size:11.5px;color:var(--accent);font-weight:600;margin-bottom:4px;">' + esc(u.status_msg) + '</div>' : '',
+      u.bio ? '<div style="font-size:11.5px;color:var(--text-muted);line-height:1.5;margin-bottom:8px;">' + esc(u.bio) + '</div>' : '',
+      myTagsHtml,
+      '<div style="font:600 10px \'JetBrains Mono\',monospace;color:var(--text-dim);margin:10px 0 6px;letter-spacing:.08em;">CONNECTIONS (' + connEdges.length + ')</div>',
+      connHtml,
+      '<button type="button" id="gi-prof" style="width:100%;margin-top:6px;padding:7px;border-radius:10px;border:1px solid var(--border);background:var(--bg-surface);color:var(--text);font:500 11px \'Inter\',\'Noto Sans KR\',sans-serif;cursor:pointer;">프로필 자세히 보기</button>'
+    ].join('');
+
+    inspector.querySelector('#gi-close').onclick = function() { selectedNode = null; showInspector(null); };
+    inspector.querySelector('#gi-prof').onclick = function() { showProfilePopup(u.uid); };
+    inspector.querySelectorAll('[data-jump]').forEach(function(el) {
+      el.onclick = function() {
+        var target = nodeMap[el.getAttribute('data-jump')];
+        if (target) { selectedNode = target; showInspector(target); }
+      };
+    });
+  }
+
+  function stepPhysics() {
+    var activeNodes = showTags ? nodes : nodes.filter(function(n) { return n.kind === 'user'; });
+    var activeEdges = showTags ? edges : edges.filter(function(e) { return e.kind === 'user-user'; });
+
+    // 중심 중력
+    for (var i = 0; i < activeNodes.length; i++) {
+      var n = activeNodes[i];
+      if (n === dragNode) continue;
+      n.vx -= n.x * 0.004 * alpha;
+      n.vy -= n.y * 0.004 * alpha;
+    }
+
+    // 노드 간 척력
+    for (var i = 0; i < activeNodes.length; i++) {
+      for (var j = i + 1; j < activeNodes.length; j++) {
+        var a = activeNodes[i], b = activeNodes[j];
+        var dx = b.x - a.x, dy = b.y - a.y;
+        var dist2 = dx * dx + dy * dy + 0.1;
+        var dist = Math.sqrt(dist2);
+        var rep = ((a.kind === 'tag' || b.kind === 'tag') ? 1600 : 3200) / dist2;
+        var fx = (dx / dist) * rep * alpha;
+        var fy = (dy / dist) * rep * alpha;
+        if (a !== dragNode) { a.vx -= fx; a.vy -= fy; }
+        if (b !== dragNode) { b.vx += fx; b.vy += fy; }
+      }
+    }
+
+    // 엣지 스프링 인력
+    for (var k = 0; k < activeEdges.length; k++) {
+      var e = activeEdges[k];
+      var s = nodeMap[e.source], t = nodeMap[e.target];
+      if (!s || !t) continue;
+      var dx = t.x - s.x, dy = t.y - s.y;
+      var dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      var rest = e.kind === 'user-tag' ? 88 : Math.max(75, 165 - e.weight * 14);
+      var f = (dist - rest) * (e.kind === 'user-tag' ? 0.025 : 0.032) * alpha;
+      var fx = (dx / dist) * f;
+      var fy = (dy / dist) * f;
+      if (s !== dragNode) { s.vx += fx; s.vy += fy; }
+      if (t !== dragNode) { t.vx -= fx; t.vy -= fy; }
+    }
+
+    // 속도 적분 + 감쇠
+    for (var i = 0; i < activeNodes.length; i++) {
+      var n = activeNodes[i];
+      if (n === dragNode) continue;
+      n.vx *= 0.85;
+      n.vy *= 0.85;
+      n.x += n.vx;
+      n.y += n.vy;
+    }
+    alpha = Math.max(0.03, alpha * 0.992);
+  }
+
+  function draw() {
+    var dpr = window.devicePixelRatio || 1;
+    var w = canvas.width / dpr;
+    var h = canvas.height / dpr;
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var cText = cssVar('--text', '#1a1a1a');
+    var cMuted = cssVar('--text-muted', '#696969');
+    var cAccent = cssVar('--accent', '#00754A');
+    var cBorder = cssVar('--border', '#e0ddd7');
+    var cPaper = cssVar('--paper', '#ffffff');
+
+    var focus = hoverNode || selectedNode;
+    var focusNeighbors = focus ? adj[focus.id] : null;
+    var q = searchQ.trim().toLowerCase();
+
+    ctx.save();
+    ctx.translate(w / 2 + cam.x, h / 2 + cam.y);
+    ctx.scale(cam.z, cam.z);
+
+    // 엣지 그리기
+    for (var i = 0; i < edges.length; i++) {
+      var e = edges[i];
+      if (!showTags && e.kind === 'user-tag') continue;
+      var s = nodeMap[e.source], t = nodeMap[e.target];
+      if (!s || !t) continue;
+
+      var isRel = !focus || e.source === focus.id || e.target === focus.id;
+      if (q && !(s.label.toLowerCase().includes(q) || t.label.toLowerCase().includes(q))) isRel = false;
+
+      ctx.save();
+      ctx.globalAlpha = isRel ? (e.kind === 'user-user' ? 0.65 : 0.35) : 0.08;
+      ctx.strokeStyle = (focus && isRel) || e.kind === 'user-user' ? cAccent : cMuted;
+      ctx.lineWidth = (e.kind === 'user-user' ? (1.1 + e.weight * 0.45) : 0.9) / cam.z;
+      if (e.kind === 'user-tag') ctx.setLineDash([3 / cam.z, 3 / cam.z]);
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(t.x, t.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 노드 그리기
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (!showTags && n.kind === 'tag') continue;
+
+      var isMatch = !q || n.label.toLowerCase().includes(q);
+      var isFocus = !focus || n === focus || (focusNeighbors && focusNeighbors.has(n.id));
+      var alphaNode = (isFocus && isMatch) ? 1 : 0.14;
+
+      ctx.save();
+      ctx.globalAlpha = alphaNode;
+
+      if (n.kind === 'tag') {
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.fillStyle = (n === hoverNode || n === selectedNode) ? cAccent : cPaper;
+        ctx.fill();
+        ctx.lineWidth = 1.6 / cam.z;
+        ctx.strokeStyle = cAccent;
+        ctx.stroke();
+      } else {
+        // 사용자 노드 (아바타 또는 이니셜 원)
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        if (n.img && n.img.complete && n.img.naturalWidth > 0) {
+          ctx.save();
+          ctx.clip();
+          ctx.drawImage(n.img, n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+          ctx.restore();
+        } else {
+          var col = nick2color(n.label);
+          ctx.fillStyle = col.avBg;
+          ctx.fill();
+          ctx.fillStyle = col.avText;
+          ctx.font = '700 ' + Math.round(n.r * 0.85) + 'px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(getInitial(n.label), n.x, n.y + 0.5);
+        }
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.lineWidth = (n.uid === me.uid || n === hoverNode || n === selectedNode ? 2.4 : 1.2) / cam.z;
+        ctx.strokeStyle = (n.uid === me.uid || n === hoverNode || n === selectedNode) ? cAccent : cBorder;
+        ctx.stroke();
+      }
+
+      // 라벨
+      if (cam.z > 0.55 || n === hoverNode || n === selectedNode || n.uid === me.uid || (q && isMatch)) {
+        ctx.font = (n.kind === 'tag' ? '500 ' : '600 ') + (11 / Math.min(1.4, Math.max(0.8, cam.z))) + 'px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = n.kind === 'tag' ? cAccent : cText;
+        ctx.fillText(n.label, n.x, n.y + n.r + 4 / cam.z);
+      }
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function loop() {
+    if (!document.body.contains(canvas)) {
+      window.removeEventListener('resize', resizeCanvas);
+      return;
+    }
+    stepPhysics();
+    draw();
+    rafId = requestAnimationFrame(loop);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  rafId = requestAnimationFrame(loop);
+
+  // 마우스/터치/휠 인터랙션
+  canvas.addEventListener('pointerdown', function(e) {
+    var rect = canvas.getBoundingClientRect();
+    var sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    pointerMoved = false;
+    var hit = findNodeAt(sx, sy);
+    if (hit) {
+      dragNode = hit;
+      alpha = Math.max(alpha, 0.35);
+      canvas.classList.add('dragging');
+    } else {
+      isPanning = true;
+      panStart = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
+      canvas.classList.add('dragging');
+    }
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', function(e) {
+    var rect = canvas.getBoundingClientRect();
+    var sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    if (dragNode) {
+      pointerMoved = true;
+      var w = screenToWorld(sx, sy);
+      dragNode.x = w.x;
+      dragNode.y = w.y;
+      dragNode.vx = 0;
+      dragNode.vy = 0;
+      alpha = Math.max(alpha, 0.25);
+      return;
+    }
+    if (isPanning) {
+      if (Math.abs(e.clientX - panStart.x) > 3 || Math.abs(e.clientY - panStart.y) > 3) pointerMoved = true;
+      cam.x = panStart.cx + (e.clientX - panStart.x);
+      cam.y = panStart.cy + (e.clientY - panStart.y);
+      return;
+    }
+    var hit = findNodeAt(sx, sy);
+    hoverNode = hit;
+    canvas.classList.toggle('pointer', !!hit);
+  });
+
+  canvas.addEventListener('pointerup', function(e) {
+    if (!pointerMoved) {
+      var rect = canvas.getBoundingClientRect();
+      var hit = findNodeAt(e.clientX - rect.left, e.clientY - rect.top);
+      selectedNode = hit;
+      showInspector(hit);
+    }
+    dragNode = null;
+    isPanning = false;
+    canvas.classList.remove('dragging');
+  });
+
+  canvas.addEventListener('wheel', function(e) {
+    e.preventDefault();
+    var rect = canvas.getBoundingClientRect();
+    var sx = e.clientX - rect.left - rect.width / 2;
+    var sy = e.clientY - rect.top - rect.height / 2;
+    var factor = e.deltaY < 0 ? 1.1 : 0.91;
+    var nextZ = Math.min(3.5, Math.max(0.3, cam.z * factor));
+    cam.x = sx - (sx - cam.x) * (nextZ / cam.z);
+    cam.y = sy - (sy - cam.y) * (nextZ / cam.z);
+    cam.z = nextZ;
+  }, { passive: false });
+
+  hudTop.querySelector('#g-search').oninput = function(e) {
+    searchQ = e.target.value;
+  };
+  hudTop.querySelector('#g-toggle-tags').onclick = function() {
+    showTags = !showTags;
+    this.classList.toggle('on', showTags);
+    if (!showTags && selectedNode && selectedNode.kind === 'tag') {
+      selectedNode = null;
+      showInspector(null);
+    }
+    updateStats(showTags);
+    alpha = Math.max(alpha, 0.4);
+  };
+  hudTop.querySelector('#g-reset').onclick = function() {
+    cam = { x: 0, y: 0, z: 1 };
+    alpha = Math.max(alpha, 0.5);
+  };
+
+  return wrap;
+}
+
 // ── 알림 내역 페이지 ──────────────────────────────────────────────────
 async function notificationsPage(me) {
   var wrap = document.createElement('div');
@@ -4305,7 +5041,8 @@ async function profilePage(me) {
       var profMap = {};
       (profs || []).forEach(function(pr) { profMap[pr.id] = pr; });
 
-      connSec.innerHTML = '';
+      connSec.innerHTML = '<div style="display:flex;justify-content:flex-end;padding:6px 16px 2px;"><button type="button" id="conn-graph-btn" style="background:none;border:none;cursor:pointer;font:600 11px \'JetBrains Mono\',monospace;color:var(--accent);">connection graph →</button></div>';
+      connSec.querySelector('#conn-graph-btn').onclick = function() { R.go('/graph'); };
       connList.forEach(function(u) {
         var pr = profMap[u.uid] || {};
         var dispNick = pr.nick || u.nick;
