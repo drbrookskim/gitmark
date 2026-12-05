@@ -341,46 +341,6 @@
         55% { transform: scale(1.22); }
         100% { transform: scale(1); }
       }
-      /* ── 사이드 알림 팝오버 ─────────────────────────────────── */
-      .side-notif-pop {
-        position: fixed;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 300px;
-        max-height: 400px;
-        display: flex;
-        flex-direction: column;
-        background: var(--paper);
-        border: 1px solid var(--border);
-        border-radius: 20px;
-        box-shadow: 0 12px 32px rgba(0,0,0,.18);
-        z-index: 40;
-        overflow: hidden;
-        animation: fi .14s ease;
-      }
-      .side-notif-hdr {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 12px 14px;
-        border-bottom: 1px solid var(--border);
-        font-size: 12px;
-        font-weight: 700;
-        color: var(--text);
-      }
-      .side-notif-list {
-        overflow-y: auto;
-        max-height: 320px;
-        padding: 4px 0;
-      }
-      .side-notif-item {
-        display: flex;
-        gap: 10px;
-        align-items: flex-start;
-        padding: 10px 14px;
-        border-bottom: 1px solid var(--border-sub);
-      }
-      .side-notif-item:last-child { border-bottom: none; }
     }
     .sticky-header {
       position: sticky; top: 0; z-index: 10;
@@ -1421,6 +1381,7 @@ var R = {
     if (p === '/write') { newPage = writePage(me); sidePath = '/write'; }
     else if (p.indexOf('/post/') === 0) newPage = await detailPage(p.slice(6), me);
     else if (p === '/my') { newPage = await myPage(me); sidePath = '/my'; }
+    else if (p === '/notifications') { newPage = await notificationsPage(me); sidePath = '/notifications'; }
     else if (p === '/profile') { newPage = await profilePage(me); sidePath = '/profile'; }
     else { newPage = await feedPage(me); sidePath = '/'; }
 
@@ -1496,17 +1457,15 @@ var syncDesktopSidebar = (function() {
   var lastNow = 0;
 
   var ITEMS = [
-    { path: '/',        label: 'feed',    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>' },
-    { path: '/write',   label: 'mark',    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1 1-4Z"/><path d="m14 7 3 3"/></svg>' },
-    { path: '/my',      label: 'history', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>' },
-    { path: null,       label: 'alerts',  isAlerts: true, svg: '<span class="cb-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><span class="cb-badge" id="side-alert-badge"></span></span>' },
-    { path: '/profile', label: 'my page', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.8-3.2 3.5-5 7-5s6.2 1.8 7 5"/></svg>' }
+    { path: '/',              label: 'feed',    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>' },
+    { path: '/write',         label: 'mark',    svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1 1-4Z"/><path d="m14 7 3 3"/></svg>' },
+    { path: '/my',            label: 'history', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>' },
+    { path: '/notifications', label: 'alerts',  isAlerts: true, svg: '<span class="cb-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><span class="cb-badge" id="side-alert-badge"></span></span>' },
+    { path: '/profile',       label: 'my page', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.8-3.2 3.5-5 7-5s6.2 1.8 7 5"/></svg>' }
   ];
   var PROFILE_IDX = 4;
   var alertBadgeEl = null;
   var alertCount = 0;
-  var cachedNotifs = null;
-  var notifPopEl = null;
   var notifLoadedUid = null;
 
   function setAlertCount(n) {
@@ -1527,78 +1486,24 @@ var syncDesktopSidebar = (function() {
     }
   }
 
-  function closeNotifPopover() {
-    if (notifPopEl && notifPopEl.parentNode) {
-      notifPopEl.parentNode.removeChild(notifPopEl);
-    }
-    notifPopEl = null;
+  function markAlertsRead() {
+    try { localStorage.setItem('gm-notif-seen-at', new Date().toISOString()); } catch {}
+    setAlertCount(0);
   }
 
   async function refreshAlerts(me) {
     if (!me || !me.uid) return;
     try {
-      var { data } = await SB.from('notifications').select('id,type,title,body,created_at').eq('uid', me.uid).order('created_at', { ascending: false }).limit(20);
-      cachedNotifs = data || [];
+      var { data } = await SB.from('notifications').select('created_at').eq('uid', me.uid).order('created_at', { ascending: false }).limit(20);
+      var list = data || [];
       var seenAt = '';
       try { seenAt = localStorage.getItem('gm-notif-seen-at') || ''; } catch {}
       var unseen = seenAt
-        ? cachedNotifs.filter(function(n) { return n.created_at > seenAt; }).length
-        : cachedNotifs.length;
+        ? list.filter(function(n) { return n.created_at > seenAt; }).length
+        : list.length;
       setAlertCount(unseen);
     } catch {}
   }
-
-  function toggleNotifPopover() {
-    if (notifPopEl) { closeNotifPopover(); return; }
-    try { localStorage.setItem('gm-notif-seen-at', new Date().toISOString()); } catch {}
-    setAlertCount(0);
-
-    var pop = document.createElement('div');
-    pop.className = 'side-notif-pop';
-    pop.style.left = (Math.round(W.t) + 32) + 'px';
-
-    var listHtml = (!cachedNotifs || !cachedNotifs.length)
-      ? '<div style="padding:24px 16px;text-align:center;font-size:12px;color:var(--text-dim);">아직 받은 알림이 없어요.</div>'
-      : cachedNotifs.map(function(n) {
-          var ico = n.type === 'connection'
-            ? '<i class="ti ti-git-merge" style="font-size:14px;"></i>'
-            : '<i class="ti ti-calendar-stats" style="font-size:14px;"></i>';
-          return '<div class="side-notif-item">'
-            + '<div style="width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:rgba(0,117,74,.10);color:var(--accent);">' + ico + '</div>'
-            + '<div style="flex:1;min-width:0;">'
-            + '<div style="font-size:12px;color:var(--text);font-weight:600;">' + esc(n.title) + '</div>'
-            + '<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">' + esc(n.body) + '</div>'
-            + '<div style="font-size:10px;color:var(--text-dim);margin-top:3px;font-family:\'JetBrains Mono\',monospace;">' + relTime(new Date(n.created_at).getTime()) + '</div>'
-            + '</div></div>';
-        }).join('');
-
-    pop.innerHTML = [
-      '<div class="side-notif-hdr">',
-        '<span>알림</span>',
-        '<button type="button" id="side-notif-cfg" style="background:none;border:none;cursor:pointer;font-size:11px;color:var(--accent);font-weight:600;">알림 설정 →</button>',
-      '</div>',
-      '<div class="side-notif-list">' + listHtml + '</div>'
-    ].join('');
-
-    pop.querySelector('#side-notif-cfg').onclick = function() {
-      closeNotifPopover();
-      setActive('/profile', false);
-      R.go('/profile');
-    };
-
-    document.body.appendChild(pop);
-    notifPopEl = pop;
-  }
-
-  document.addEventListener('click', function(e) {
-    if (!notifPopEl) return;
-    if (notifPopEl.contains(e.target)) return;
-    if (its[3] && its[3].contains(e.target)) return;
-    closeNotifPopover();
-  });
-  document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape' && notifPopEl) closeNotifPopover();
-  });
 
   function startLoop() {
     if (loopStarted) return;
@@ -1693,9 +1598,9 @@ var syncDesktopSidebar = (function() {
       btn.innerHTML = item.svg + '<span class="side-lb">' + item.label + '</span>';
       if (item.isAlerts) {
         alertBadgeEl = btn.querySelector('#side-alert-badge');
-        btn.onclick = function(e) { e.stopPropagation(); toggleNotifPopover(); };
+        btn.onclick = function() { markAlertsRead(); setActive(item.path, false); R.go(item.path); };
       } else {
-        btn.onclick = function() { closeNotifPopover(); setActive(item.path, false); R.go(item.path); };
+        btn.onclick = function() { setActive(item.path, false); R.go(item.path); };
       }
       listEl.appendChild(btn);
       its.push(btn);
@@ -1727,7 +1632,6 @@ var syncDesktopSidebar = (function() {
   return function(activePath, me) {
     ensureMounted();
     if (!activePath) {
-      closeNotifPopover();
       sideEl.style.display = 'none';
       return;
     }
@@ -1753,7 +1657,9 @@ var syncDesktopSidebar = (function() {
       }
     }
 
-    if (me && me.uid && notifLoadedUid !== me.uid) {
+    if (activePath === '/notifications') {
+      markAlertsRead();
+    } else if (me && me.uid && notifLoadedUid !== me.uid) {
       notifLoadedUid = me.uid;
       refreshAlerts(me);
     }
@@ -3671,6 +3577,69 @@ async function detailPage(pid, me) {
   return wrap;
 }
 
+// ── 알림 내역 페이지 ──────────────────────────────────────────────────
+async function notificationsPage(me) {
+  var wrap = document.createElement('div');
+  wrap.className = 'screen';
+  wrap.style.cssText = 'min-height:100vh;padding-bottom:64px;';
+
+  var hdr = document.createElement('div');
+  hdr.className = 'sticky-header';
+  var backBtn = document.createElement('button');
+  backBtn.textContent = '←';
+  backBtn.style.cssText = 'font-size:22px;color:var(--text-muted);background:none;border:none;cursor:pointer;padding:0;line-height:1;';
+  backBtn.onclick = function() { R.go('/'); };
+  var hdrTitle = document.createElement('span');
+  hdrTitle.style.cssText = 'font:700 15px \'Inter\',\'Noto Sans KR\',sans-serif;color:var(--text);';
+  hdrTitle.textContent = 'alerts';
+  var cfgBtn = document.createElement('button');
+  cfgBtn.className = 'btn-ghost';
+  cfgBtn.textContent = '알림 설정';
+  cfgBtn.onclick = function() { R.go('/profile'); };
+  hdr.appendChild(backBtn);
+  hdr.appendChild(hdrTitle);
+  hdr.appendChild(cfgBtn);
+  wrap.appendChild(hdr);
+
+  try { localStorage.setItem('gm-notif-seen-at', new Date().toISOString()); } catch {}
+
+  var sec = document.createElement('div');
+  sec.style.cssText = 'border-bottom:0.5px solid var(--border);padding:4px 0 6px;';
+  var secHdr = document.createElement('div');
+  secHdr.style.cssText = 'padding:12px 16px 4px;font-size:9px;color:var(--text-dim);letter-spacing:.12em;font-family:"Inter","Noto Sans KR",sans-serif;';
+  secHdr.textContent = 'RECENT NOTIFICATIONS';
+  sec.appendChild(secHdr);
+
+  var { data: notifList } = await SB.from('notifications').select('*').eq('uid', me.uid).order('created_at', { ascending: false }).limit(50);
+  if (!notifList || notifList.length === 0) {
+    var notifEmpty = document.createElement('div');
+    notifEmpty.style.cssText = 'padding:40px 16px;text-align:center;font-size:12px;color:var(--text-dim);';
+    notifEmpty.textContent = '아직 받은 알림이 없어요.';
+    sec.appendChild(notifEmpty);
+  } else {
+    notifList.forEach(function(n) {
+      var row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;padding:12px 16px;border-bottom:0.5px solid var(--border-sub);';
+      var icon = document.createElement('div');
+      icon.style.cssText = 'width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:rgba(0,117,74,.10);color:var(--accent);margin-top:1px;';
+      icon.innerHTML = n.type === 'connection'
+        ? '<i class="ti ti-git-merge" style="font-size:14px;"></i>'
+        : '<i class="ti ti-calendar-stats" style="font-size:14px;"></i>';
+      var textWrap = document.createElement('div');
+      textWrap.style.cssText = 'flex:1;min-width:0;';
+      textWrap.innerHTML = '<div style="font-size:12.5px;color:var(--text);font-weight:600;">'+esc(n.title)+'</div>'
+        + '<div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;line-height:1.5;">'+esc(n.body)+'</div>'
+        + '<div style="font-size:10px;color:var(--text-dim);margin-top:4px;font-family:\'JetBrains Mono\',monospace;">'+relTime(new Date(n.created_at).getTime())+'</div>';
+      row.appendChild(icon);
+      row.appendChild(textWrap);
+      sec.appendChild(row);
+    });
+  }
+  wrap.appendChild(sec);
+  wrap.appendChild(tabBar('/notifications', me));
+  return wrap;
+}
+
 // ── my page ───────────────────────────────────────────────────────
 async function profilePage(me) {
   var wrap = document.createElement('div');
@@ -3844,41 +3813,6 @@ async function profilePage(me) {
     };
   })();
   wrap.appendChild(notifSec);
-
-  // 알림 히스토리 (연결 알림 / 일일 요약)
-  var notifHistSec = document.createElement('div');
-  notifHistSec.style.cssText = 'border-bottom:0.5px solid var(--border);padding:4px 0 6px;';
-  var notifHistHdr = document.createElement('div');
-  notifHistHdr.style.cssText = 'padding:10px 16px 4px;font-size:9px;color:var(--text-dim);letter-spacing:.12em;font-family:"Inter","Noto Sans KR",sans-serif;';
-  notifHistHdr.textContent = 'RECENT NOTIFICATIONS';
-  notifHistSec.appendChild(notifHistHdr);
-
-  var { data: notifList } = await SB.from('notifications').select('*').eq('uid', me.uid).order('created_at', { ascending: false }).limit(20);
-  if (!notifList || notifList.length === 0) {
-    var notifEmpty = document.createElement('div');
-    notifEmpty.style.cssText = 'padding:14px 16px;font-size:11px;color:var(--text-dim);';
-    notifEmpty.textContent = '아직 받은 알림이 없어요.';
-    notifHistSec.appendChild(notifEmpty);
-  } else {
-    notifList.forEach(function(n) {
-      var row = document.createElement('div');
-      row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;padding:10px 16px;';
-      var icon = document.createElement('div');
-      icon.style.cssText = 'width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:rgba(0,117,74,.10);color:var(--accent);margin-top:1px;';
-      icon.innerHTML = n.type === 'connection'
-        ? '<i class="ti ti-git-merge" style="font-size:14px;"></i>'
-        : '<i class="ti ti-calendar-stats" style="font-size:14px;"></i>';
-      var textWrap = document.createElement('div');
-      textWrap.style.cssText = 'flex:1;min-width:0;';
-      textWrap.innerHTML = '<div style="font-size:12px;color:var(--text);font-weight:600;">'+esc(n.title)+'</div>'
-        + '<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">'+esc(n.body)+'</div>'
-        + '<div style="font-size:10px;color:var(--text-dim);margin-top:3px;font-family:\'JetBrains Mono\',monospace;">'+relTime(new Date(n.created_at).getTime())+'</div>';
-      row.appendChild(icon);
-      row.appendChild(textWrap);
-      notifHistSec.appendChild(row);
-    });
-  }
-  wrap.appendChild(notifHistSec);
 
   // 테마 설정 섹션
   var themeOpts = [
