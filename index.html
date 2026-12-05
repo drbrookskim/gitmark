@@ -4170,10 +4170,13 @@ async function graphPage(me) {
   function resizeCanvas() {
     var dpr = window.devicePixelRatio || 1;
     var rect = wrap.getBoundingClientRect();
-    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    var targetW = Math.max(1, Math.floor(rect.width * dpr));
+    var targetH = Math.max(1, Math.floor(rect.height * dpr));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
   }
-  resizeCanvas();
 
   function screenToWorld(sx, sy) {
     var rect = canvas.getBoundingClientRect();
@@ -4284,7 +4287,7 @@ async function graphPage(me) {
       for (var j = i + 1; j < activeNodes.length; j++) {
         var a = activeNodes[i], b = activeNodes[j];
         var dx = b.x - a.x, dy = b.y - a.y;
-        var dist2 = dx * dx + dy * dy + 0.1;
+        var dist2 = Math.max(250, dx * dx + dy * dy);
         var dist = Math.sqrt(dist2);
         var rep = ((a.kind === 'tag' || b.kind === 'tag') ? 1600 : 3200) / dist2;
         var fx = (dx / dist) * rep * alpha;
@@ -4309,12 +4312,12 @@ async function graphPage(me) {
       if (t !== dragNode) { t.vx -= fx; t.vy -= fy; }
     }
 
-    // 속도 적분 + 감쇠
+    // 속도 적분 + 감쇠 (폭주 방지 클램핑)
     for (var i = 0; i < activeNodes.length; i++) {
       var n = activeNodes[i];
       if (n === dragNode) continue;
-      n.vx *= 0.85;
-      n.vy *= 0.85;
+      n.vx = Math.max(-18, Math.min(18, n.vx * 0.85));
+      n.vy = Math.max(-18, Math.min(18, n.vy * 0.85));
       n.x += n.vx;
       n.y += n.vy;
     }
@@ -4426,13 +4429,19 @@ async function graphPage(me) {
     ctx.restore();
   }
 
+  var mounted = false;
   function loop() {
     if (!document.body.contains(canvas)) {
+      if (!mounted) { rafId = requestAnimationFrame(loop); return; }
       window.removeEventListener('resize', resizeCanvas);
       return;
     }
-    stepPhysics();
-    draw();
+    mounted = true;
+    resizeCanvas();
+    if (canvas.width > 1 && canvas.height > 1) {
+      stepPhysics();
+      draw();
+    }
     rafId = requestAnimationFrame(loop);
   }
   window.addEventListener('resize', resizeCanvas);
