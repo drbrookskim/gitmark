@@ -3699,6 +3699,7 @@ async function notificationsPage(me) {
   secHdr.textContent = 'RECENT NOTIFICATIONS';
   sec.appendChild(secHdr);
 
+  var now60m = Date.now() - 60000;
   var { data: notifList } = await SB.from('notifications').select('*').eq('uid', me.uid).order('created_at', { ascending: false }).limit(50);
   if (!notifList || notifList.length === 0) {
     var notifEmpty = document.createElement('div');
@@ -3707,21 +3708,113 @@ async function notificationsPage(me) {
     sec.appendChild(notifEmpty);
   } else {
     notifList.forEach(function(n) {
+      var itemWrap = document.createElement('div');
+      itemWrap.style.cssText = 'border-bottom:0.5px solid var(--border-sub);';
+
       var row = document.createElement('div');
-      row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;padding:12px 16px;border-bottom:0.5px solid var(--border-sub);';
+      row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;padding:12px 16px;cursor:pointer;transition:background .12s;';
+      row.onmouseenter = function() { row.style.background = 'var(--bg-elevated)'; };
+      row.onmouseleave = function() { row.style.background = ''; };
+
       var icon = document.createElement('div');
       icon.style.cssText = 'width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:rgba(0,117,74,.10);color:var(--accent);margin-top:1px;';
       icon.innerHTML = n.type === 'connection'
         ? '<i class="ti ti-git-merge" style="font-size:14px;"></i>'
         : '<i class="ti ti-calendar-stats" style="font-size:14px;"></i>';
+
       var textWrap = document.createElement('div');
       textWrap.style.cssText = 'flex:1;min-width:0;';
       textWrap.innerHTML = '<div style="font-size:12.5px;color:var(--text);font-weight:600;">'+esc(n.title)+'</div>'
         + '<div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;line-height:1.5;">'+esc(n.body)+'</div>'
         + '<div style="font-size:10px;color:var(--text-dim);margin-top:4px;font-family:\'JetBrains Mono\',monospace;">'+relTime(new Date(n.created_at).getTime())+'</div>';
+
+      var chev = document.createElement('span');
+      chev.style.cssText = 'font-size:12px;color:var(--text-dim);margin-top:4px;flex-shrink:0;transition:transform .2s ease;';
+      chev.textContent = '▾';
+
       row.appendChild(icon);
       row.appendChild(textWrap);
-      sec.appendChild(row);
+      row.appendChild(chev);
+      itemWrap.appendChild(row);
+
+      var detailBox = document.createElement('div');
+      detailBox.style.cssText = 'display:none;padding:0 16px 12px 54px;';
+      itemWrap.appendChild(detailBox);
+
+      var loaded = false;
+      var opened = false;
+      row.onclick = async function() {
+        if (n.type === 'connection' && n.post_id) {
+          R.go('/post/' + n.post_id);
+          return;
+        }
+        opened = !opened;
+        detailBox.style.display = opened ? 'block' : 'none';
+        chev.style.transform = opened ? 'rotate(180deg)' : '';
+        if (!opened || loaded) return;
+
+        loaded = true;
+        detailBox.innerHTML = '<div style="padding:10px 12px;font-size:11px;color:var(--text-dim);border-left:2px solid var(--border);">불러오는 중…</div>';
+
+        var d = new Date(n.created_at);
+        var dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+        var dayEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+
+        var { data: dayPosts } = await SB
+          .from('posts')
+          .select('id,uid,nick,pseudo,txt,tags,at,likes_count,comments_count')
+          .or('del.is.null,del.gt.' + now60m)
+          .gte('at', dayStart)
+          .lte('at', dayEnd)
+          .order('at', { ascending: false })
+          .limit(50);
+
+        var posts = dayPosts || [];
+        if (!posts.length) {
+          detailBox.innerHTML = '<div style="padding:10px 12px;font-size:11px;color:var(--text-dim);border-left:2px solid var(--border);">해당 날짜의 흔적을 찾을 수 없어요.</div>';
+          return;
+        }
+
+        var listEl = document.createElement('div');
+        listEl.style.cssText = 'display:flex;flex-direction:column;gap:6px;border-left:2px solid var(--accent);padding-left:12px;';
+
+        posts.forEach(function(p) {
+          var card = document.createElement('div');
+          card.style.cssText = 'padding:9px 11px;border-radius:10px;background:var(--bg-surface);border:0.5px solid var(--border);cursor:pointer;transition:border-color .15s;';
+          card.onmouseenter = function() { card.style.borderColor = 'var(--accent)'; };
+          card.onmouseleave = function() { card.style.borderColor = 'var(--border)'; };
+          card.onclick = function(e) { e.stopPropagation(); R.go('/post/' + p.id); };
+
+          var tagsHtml = (p.tags && p.tags.length)
+            ? '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;">' + p.tags.map(function(t) {
+                return '<span style="font:600 9.5px \'JetBrains Mono\',monospace;color:var(--accent);background:rgba(0,117,74,.08);padding:1px 6px;border-radius:999px;">#' + esc(t) + '</span>';
+              }).join('') + '</div>'
+            : '';
+
+          var previewTxt = (p.txt || '').replace(/\s+/g, ' ').trim();
+          if (previewTxt.length > 120) previewTxt = previewTxt.slice(0, 120) + '…';
+
+          card.innerHTML = [
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">',
+              '<span style="font:600 11px \'JetBrains Mono\',monospace;color:var(--text);">' + esc(p.nick || '익명') + (p.pseudo ? ' <span style="color:#ca8a04;font-size:9.5px;">(가명)</span>' : '') + '</span>',
+              '<span style="font:400 10px \'JetBrains Mono\',monospace;color:var(--text-dim);">' + relTime(p.at) + '</span>',
+            '</div>',
+            '<div style="font-size:12px;color:var(--text-body);line-height:1.5;word-break:break-word;">' + esc(previewTxt) + '</div>',
+            tagsHtml,
+            '<div style="display:flex;gap:10px;margin-top:6px;font:500 10px \'JetBrains Mono\',monospace;color:var(--text-dim);">',
+              '<span>♥ ' + (p.likes_count || 0) + '</span>',
+              '<span>💬 ' + (p.comments_count || 0) + '</span>',
+            '</div>'
+          ].join('');
+
+          listEl.appendChild(card);
+        });
+
+        detailBox.innerHTML = '';
+        detailBox.appendChild(listEl);
+      };
+
+      sec.appendChild(itemWrap);
     });
   }
   wrap.appendChild(sec);
