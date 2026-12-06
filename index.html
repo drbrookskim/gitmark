@@ -5072,14 +5072,14 @@ async function graphPage(me) {
     }
 
     // 노드 간 척력
-    var minDistSq = Math.max(250, Math.pow(20 * gSettings.nodeScale, 2));
+    var minDistSq = Math.max(400, Math.pow(28 * gSettings.nodeScale, 2));
     for (var i = 0; i < activeNodes.length; i++) {
       for (var j = i + 1; j < activeNodes.length; j++) {
         var a = activeNodes[i], b = activeNodes[j];
         var dx = b.x - a.x, dy = b.y - a.y;
         var dist2 = Math.max(minDistSq, dx * dx + dy * dy);
         var dist = Math.sqrt(dist2);
-        var rep = ((a.kind !== 'user' || b.kind !== 'user') ? 1600 : 3200) * Math.max(0.85, gSettings.nodeScale) / dist2;
+        var rep = ((a.kind !== 'user' || b.kind !== 'user') ? 2400 : 4200) * Math.max(0.9, gSettings.nodeScale) / dist2;
         var fx = (dx / dist) * rep * alpha;
         var fy = (dy / dist) * rep * alpha;
         if (a !== dragNode) { a.vx -= fx; a.vy -= fy; }
@@ -5094,9 +5094,9 @@ async function graphPage(me) {
       if (!s || !t) continue;
       var dx = t.x - s.x, dy = t.y - s.y;
       var dist = Math.sqrt(dx * dx + dy * dy) || 1;
-      var isAuxEdge = e.kind === 'user-tag' || e.kind === 'user-kw';
+      var isAuxEdge = e.kind === 'user-tag' || e.kind === 'user-kw' || e.kind === 'post-tag' || e.kind === 'post-kw' || e.kind === 'post-author';
       var ew = (showKeywords && !showTags) ? Math.min(6, (e.sim || 0) * 10) : e.weight;
-      var rest = (isAuxEdge ? 88 : Math.max(75, 165 - ew * 14)) * gSettings.linkDist;
+      var rest = (isAuxEdge ? 105 : Math.max(90, 175 - ew * 12)) * gSettings.linkDist;
       var f = (dist - rest) * (isAuxEdge ? 0.025 : 0.032) * alpha;
       var fx = (dx / dist) * f;
       var fy = (dy / dist) * f;
@@ -5112,6 +5112,31 @@ async function graphPage(me) {
       n.vy = Math.max(-18, Math.min(18, n.vy * 0.85));
       n.x += n.vx;
       n.y += n.vy;
+    }
+
+    // 노드 겹침 방지 하드 충돌 해소 (2패스)
+    for (var pass = 0; pass < 2; pass++) {
+      for (var i = 0; i < activeNodes.length; i++) {
+        for (var j = i + 1; j < activeNodes.length; j++) {
+          var a = activeNodes[i], b = activeNodes[j];
+          var dx = b.x - a.x, dy = b.y - a.y;
+          var dist = Math.sqrt(dx * dx + dy * dy);
+          var minSep = (a.r + b.r) * gSettings.nodeScale + 18;
+          if (dist < minSep) {
+            var nx = dist > 0.001 ? dx / dist : Math.cos((i * 1.7 + j) % 6.28);
+            var ny = dist > 0.001 ? dy / dist : Math.sin((i * 1.7 + j) % 6.28);
+            var overlap = (minSep - dist) * 0.52;
+            if (a !== dragNode && b !== dragNode) {
+              a.x -= nx * overlap; a.y -= ny * overlap;
+              b.x += nx * overlap; b.y += ny * overlap;
+            } else if (a === dragNode) {
+              b.x += nx * overlap * 2; b.y += ny * overlap * 2;
+            } else if (b === dragNode) {
+              a.x -= nx * overlap * 2; a.y -= ny * overlap * 2;
+            }
+          }
+        }
+      }
     }
     alpha = Math.max(0.03, alpha * 0.992);
   }
@@ -5323,9 +5348,24 @@ async function graphPage(me) {
 
     ctx.restore();
 
-    // 라벨 그리기 (화면 좌표 기준 우선순위 정렬 + AABB 겹침 방지)
+    // 라벨 그리기 (화면 좌표 기준 우선순위 정렬 + 노드/라벨 AABB 겹침 방지 + 4방향 배치)
     labelCandidates.sort(function(a, b) { return b.prio - a.prio; });
     var placedBoxes = [];
+    for (var i = 0; i < nodes.length; i++) {
+      var vn = nodes[i];
+      if (!isNodeVisible(vn)) continue;
+      var vsx = w / 2 + cam.x + vn.x * cam.z;
+      var vsy = h / 2 + cam.y + vn.y * cam.z;
+      var vnr = vn.r * gSettings.nodeScale * cam.z + 2;
+      placedBoxes.push({ x1: vsx - vnr, y1: vsy - vnr, x2: vsx + vnr, y2: vsy + vnr });
+    }
+    function boxOverlaps(box) {
+      for (var j = 0; j < placedBoxes.length; j++) {
+        var b = placedBoxes[j];
+        if (!(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)) return true;
+      }
+      return false;
+    }
     var fontPx = (11 / Math.min(1.4, Math.max(0.8, cam.z))) * cam.z;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -5337,31 +5377,34 @@ async function graphPage(me) {
       var nrScreen = lc.nr * cam.z;
       ctx.font = ((n.kind === 'tag' || n.kind === 'kw') ? '500 ' : '600 ') + fontPx.toFixed(1) + 'px "JetBrains Mono", monospace';
       var tw = ctx.measureText(n.label).width;
-      var lx = sx;
-      var ly = sy + nrScreen + 4;
-      var box = { x1: lx - tw / 2 - 4, y1: ly - 1, x2: lx + tw / 2 + 4, y2: ly + fontPx + 2 };
-
-      var overlaps = false;
-      if (!lc.force) {
-        for (var j = 0; j < placedBoxes.length; j++) {
-          var b = placedBoxes[j];
-          if (!(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)) {
-            overlaps = true;
-            break;
-          }
-        }
+      var padX = 4, padY = 2;
+      var spots = [
+        { lx: sx, ly: sy + nrScreen + 4 },
+        { lx: sx, ly: sy - nrScreen - fontPx - 6 },
+        { lx: sx + nrScreen + tw / 2 + 7, ly: sy - fontPx / 2 },
+        { lx: sx - nrScreen - tw / 2 - 7, ly: sy - fontPx / 2 }
+      ];
+      var chosen = null, chosenBox = null;
+      for (var sIdx = 0; sIdx < spots.length; sIdx++) {
+        var sp = spots[sIdx];
+        var candBox = { x1: sp.lx - tw / 2 - padX, y1: sp.ly - padY, x2: sp.lx + tw / 2 + padX, y2: sp.ly + fontPx + padY };
+        if (!boxOverlaps(candBox)) { chosen = sp; chosenBox = candBox; break; }
       }
-      if (overlaps) continue;
-      placedBoxes.push(box);
+      if (!chosen) {
+        if (!lc.force) continue;
+        chosen = spots[0];
+        chosenBox = { x1: chosen.lx - tw / 2 - padX, y1: chosen.ly - padY, x2: chosen.lx + tw / 2 + padX, y2: chosen.ly + fontPx + padY };
+      }
+      placedBoxes.push(chosenBox);
 
       ctx.save();
       ctx.globalAlpha = lc.alpha;
       ctx.lineWidth = 3;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = cBg;
-      ctx.strokeText(n.label, lx, ly);
+      ctx.strokeText(n.label, chosen.lx, chosen.ly);
       ctx.fillStyle = n.kind === 'kw' ? cAttr : (n.kind === 'tag' ? cAccent : (n.kind === 'link' ? cLinkDom : (n.kind === 'msg' ? cMsgNode : cText)));
-      ctx.fillText(n.label, lx, ly);
+      ctx.fillText(n.label, chosen.lx, chosen.ly);
       ctx.restore();
     }
 
