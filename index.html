@@ -526,11 +526,14 @@
 
     /* ── Obsidian Connection Graph View ───────────────────────── */
     .graph-wrap {
-      position: relative;
-      width: 100%;
+      position: fixed;
+      inset: 0;
+      width: 100vw;
       height: 100vh;
       overflow: hidden;
       background: var(--bg);
+      z-index: 5;
+      animation: none;
     }
     .graph-canvas {
       display: block;
@@ -650,6 +653,43 @@
     }
     @media (min-width: 768px) {
       .graph-inspector { bottom: 20px; }
+    }
+    .graph-legend {
+      position: absolute;
+      left: 14px;
+      bottom: 74px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 7px 11px;
+      font: 500 10.5px 'Inter', 'Noto Sans KR', sans-serif;
+      color: var(--text-muted);
+      box-shadow: 0 4px 16px rgba(0,0,0,.08);
+      z-index: 15;
+      pointer-events: auto;
+      max-width: calc(100vw - 28px);
+    }
+    @media (min-width: 768px) {
+      .graph-legend { bottom: 18px; }
+    }
+    .graph-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .graph-onto-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font: 600 9.5px 'JetBrains Mono', monospace;
+      letter-spacing: .03em;
+      margin-bottom: 6px;
     }
     .graph-settings {
       position: absolute;
@@ -3981,8 +4021,8 @@ async function graphPage(me) {
         '<button type="button" id="g-search-btn" class="graph-pill-btn" data-tip="노드/태그 검색" aria-label="노드/태그 검색"><i class="ti ti-search" style="font-size:13px;"></i></button>',
         '<input id="g-search" class="graph-search-inp" type="text" placeholder="노드/태그 검색…">',
       '</div>',
-      '<button type="button" id="g-toggle-keywords" class="graph-pill-btn" data-tip="본문 키워드 중심 연결" aria-label="본문 키워드 중심 연결"><i class="ti ti-key" style="font-size:13px;"></i></button>',
-      '<button type="button" id="g-toggle-tags" class="graph-pill-btn on" data-tip="태그 연결 표시" aria-label="태그 연결 표시"><i class="ti ti-hash" style="font-size:13px;"></i></button>',
+      '<button type="button" id="g-toggle-keywords" class="graph-pill-btn on" data-tip="속성(키워드) 표시" aria-label="속성(키워드) 표시"><i class="ti ti-key" style="font-size:13px;"></i></button>',
+      '<button type="button" id="g-toggle-tags" class="graph-pill-btn on" data-tip="범주(#태그) 표시" aria-label="범주(#태그) 표시"><i class="ti ti-hash" style="font-size:13px;"></i></button>',
       '<button type="button" id="g-reset" class="graph-pill-btn" data-tip="중앙 맞춤" aria-label="중앙 맞춤"><i class="ti ti-focus-2" style="font-size:13px;"></i></button>',
       '<button type="button" id="g-settings-btn" class="graph-pill-btn" data-tip="그래프 설정" aria-label="그래프 설정"><i class="ti ti-adjustments-horizontal" style="font-size:13px;"></i></button>',
     '</div>'
@@ -4041,6 +4081,16 @@ async function graphPage(me) {
   inspector.className = 'graph-inspector';
   inspector.style.display = 'none';
   wrap.appendChild(inspector);
+
+  var legend = document.createElement('div');
+  legend.className = 'graph-legend';
+  legend.innerHTML = [
+    '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:50%;background:var(--text);display:inline-block;"></span><b style="color:var(--text);">개체</b> 사용자</span>',
+    '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:50%;border:2px solid var(--accent);background:var(--paper);display:inline-block;box-sizing:border-box;"></span><b style="color:var(--accent);">범주</b> #태그</span>',
+    '<span class="graph-legend-item"><span style="width:8px;height:8px;transform:rotate(45deg);border:1.5px solid #d97706;background:rgba(217,119,6,.16);display:inline-block;"></span><b style="color:#d97706;">속성</b> 키워드</span>',
+    '<span class="graph-legend-item"><b style="color:var(--text);">관계</b> <span style="color:var(--accent);">교류</span>·<span style="color:#0284c7;">공통범주</span>·<span style="color:#d97706;">유사속성</span></span>'
+  ].join('');
+  wrap.appendChild(legend);
 
   wrap.appendChild(tabBar('/graph', me));
 
@@ -4316,6 +4366,8 @@ async function graphPage(me) {
     Object.keys(tagUsers[t]).forEach(function(uid) {
       addEdge({
         kind: 'user-tag',
+        relType: 'belongs_to',
+        relLabel: '소속 범주',
         source: 'u:' + uid,
         target: 't:' + t,
         weight: Math.min(3, tagUsers[t][uid])
@@ -4348,8 +4400,12 @@ async function graphPage(me) {
 
       if (sharedTags.length > 0 || cmtCnt > 0 || replyCnt > 0 || sim >= 0.08) {
         var weight = sharedTags.length * 1.4 + cmtCnt * 1.2 + replyCnt * 1.4 + sim * 5;
+        var relType = (cmtCnt > 0 || replyCnt > 0) ? 'interacts' : (sharedTags.length > 0 ? 'same_category' : 'similar_attr');
+        var relLabel = relType === 'interacts' ? '교류' : (relType === 'same_category' ? '공통 범주' : '유사 속성');
         addEdge({
           kind: 'user-user',
+          relType: relType,
+          relLabel: relLabel,
           source: 'u:' + u1,
           target: 'u:' + u2,
           weight: Math.min(6, weight),
@@ -4405,6 +4461,8 @@ async function graphPage(me) {
     Object.keys(item.users).forEach(function(uid) {
       addEdge({
         kind: 'user-kw',
+        relType: 'has_attr',
+        relLabel: '보유 속성',
         source: 'u:' + uid,
         target: 'kw:' + item.kw,
         weight: Math.min(3, item.users[uid])
@@ -4413,7 +4471,7 @@ async function graphPage(me) {
   });
 
   var showTags = true;
-  var showKeywords = false;
+  var showKeywords = true;
   function isNodeVisible(n) {
     if (n.kind === 'tag') return showTags;
     if (n.kind === 'kw') return showKeywords;
@@ -4496,12 +4554,15 @@ async function graphPage(me) {
           + (isKw ? '' : ' <b style="color:var(--accent);">×' + node.users[uid] + '</b>')
           + '</span>';
       }).join('');
+      var ontoColor = isKw ? '#d97706' : 'var(--accent)';
+      var ontoBg = isKw ? 'rgba(217,119,6,.12)' : 'rgba(0,117,74,.10)';
       inspector.innerHTML = [
-        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">',
-          '<span style="font:700 14px \'JetBrains Mono\',monospace;color:var(--accent);">' + (isKw ? esc(node.kw) : '#' + esc(node.tag)) + '</span>',
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">',
+          '<span class="graph-onto-badge" style="color:' + ontoColor + ';background:' + ontoBg + ';">' + (isKw ? '속성 · Attribute' : '범주 · Category') + '</span>',
           '<button type="button" id="gi-close" class="btn-ghost" style="font-size:14px;">✕</button>',
         '</div>',
-        '<div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">' + (isKw ? '이 키워드로 연결된 사용자 ' : '이 태그로 연결된 사용자 ') + uIds.length + '명</div>',
+        '<div style="font:700 14px \'JetBrains Mono\',monospace;color:' + ontoColor + ';margin-bottom:6px;">' + (isKw ? esc(node.kw) : '#' + esc(node.tag)) + '</div>',
+        '<div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">' + (isKw ? '이 속성을 보유한 개체(사용자) ' : '이 범주에 속한 개체(사용자) ') + uIds.length + '명</div>',
         '<div style="display:flex;flex-wrap:wrap;gap:5px;' + (isKw ? '' : 'margin-bottom:12px;') + '">' + usersHtml + '</div>',
         isKw ? '' : '<button type="button" id="gi-feed" style="width:100%;padding:8px;border-radius:10px;border:1px solid var(--accent);background:rgba(0,117,74,.10);color:var(--accent);font:600 11.5px \'JetBrains Mono\',monospace;cursor:pointer;">피드에서 #' + esc(node.tag) + ' 보기 →</button>'
       ].join('');
@@ -4522,7 +4583,7 @@ async function graphPage(me) {
     }).sort(function(a, b) { return b.weight - a.weight; });
 
     var connHtml = !connEdges.length
-      ? '<div style="font-size:11px;color:var(--text-dim);">직접 연결된 사용자가 아직 없어요.</div>'
+      ? '<div style="font-size:11px;color:var(--text-dim);">직접 연결된 개체가 아직 없어요.</div>'
       : connEdges.slice(0, 6).map(function(e) {
           var otherId = e.source === node.id ? e.target : e.source;
           var other = nodeMap[otherId];
@@ -4531,26 +4592,37 @@ async function graphPage(me) {
           (e.sharedKeywords || []).slice(0, 3).forEach(function(k) { reasons.push(esc(k)); });
           if (e.cmtCount) reasons.push('댓글 ' + e.cmtCount);
           if (e.replyCount) reasons.push('답글 ' + e.replyCount);
+          var relCol = e.relType === 'interacts' ? 'var(--accent)' : (e.relType === 'same_category' ? '#0284c7' : '#d97706');
           return '<div data-jump="' + esc(otherId) + '" style="padding:7px 9px;border-radius:10px;background:var(--bg-surface);cursor:pointer;margin-bottom:5px;">'
-            + '<div style="font:600 11.5px \'JetBrains Mono\',monospace;color:var(--text);">' + esc(other ? other.label : '') + '</div>'
-            + '<div style="font:400 10.5px \'Inter\',\'Noto Sans KR\',sans-serif;color:var(--accent);margin-top:2px;">' + reasons.join(' · ') + '</div>'
+            + '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">'
+              + '<span style="font:600 11.5px \'JetBrains Mono\',monospace;color:var(--text);">' + esc(other ? other.label : '') + '</span>'
+              + '<span style="font:600 9.5px \'JetBrains Mono\',monospace;color:' + relCol + ';">[' + esc(e.relLabel || '관계') + ']</span>'
+            + '</div>'
+            + '<div style="font:400 10.5px \'Inter\',\'Noto Sans KR\',sans-serif;color:var(--text-muted);margin-top:2px;">' + reasons.join(' · ') + '</div>'
             + '</div>';
         }).join('');
 
     var tagsList = Object.keys(u.tags);
-    var myTagsHtml = !tagsList.length ? '' : '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;">' + tagsList.map(function(t) {
+    var myTagsHtml = !tagsList.length ? '' : '<div style="font:600 9.5px \'JetBrains Mono\',monospace;color:var(--text-dim);margin:8px 0 4px;letter-spacing:.06em;">범주 (CATEGORY)</div><div style="display:flex;flex-wrap:wrap;gap:4px;">' + tagsList.map(function(t) {
       return '<span class="conn-chip">#' + esc(t) + '</span>';
     }).join('') + '</div>';
 
+    var userAttrs = Object.keys(tfidf[u.uid] || {}).sort(function(a, b) { return tfidf[u.uid][b] - tfidf[u.uid][a]; }).slice(0, 6);
+    var myAttrsHtml = !userAttrs.length ? '' : '<div style="font:600 9.5px \'JetBrains Mono\',monospace;color:var(--text-dim);margin:8px 0 4px;letter-spacing:.06em;">속성 (ATTRIBUTE)</div><div style="display:flex;flex-wrap:wrap;gap:4px;">' + userAttrs.map(function(k) {
+      return '<span class="conn-chip" style="color:#d97706;border-color:rgba(217,119,6,.3);background:rgba(217,119,6,.08);">' + esc(k) + '</span>';
+    }).join('') + '</div>';
+
     inspector.innerHTML = [
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">',
-        '<div style="font:700 14px \'JetBrains Mono\',monospace;color:var(--text);">' + esc(u.nick) + (u.uid === me.uid ? ' <span style="font-size:10px;color:var(--accent);">(me)</span>' : '') + '</div>',
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">',
+        '<span class="graph-onto-badge" style="color:var(--text);background:var(--bg-surface);">개체 · Entity</span>',
         '<button type="button" id="gi-close" class="btn-ghost" style="font-size:14px;">✕</button>',
       '</div>',
+      '<div style="font:700 14px \'JetBrains Mono\',monospace;color:var(--text);margin-bottom:6px;">' + esc(u.nick) + (u.uid === me.uid ? ' <span style="font-size:10px;color:var(--accent);">(me)</span>' : '') + '</div>',
       u.status_msg ? '<div style="font-size:11.5px;color:var(--accent);font-weight:600;margin-bottom:4px;">' + esc(u.status_msg) + '</div>' : '',
       u.bio ? '<div style="font-size:11.5px;color:var(--text-muted);line-height:1.5;margin-bottom:8px;">' + esc(u.bio) + '</div>' : '',
       myTagsHtml,
-      '<div style="font:600 10px \'JetBrains Mono\',monospace;color:var(--text-dim);margin:10px 0 6px;letter-spacing:.08em;">CONNECTIONS (' + connEdges.length + ')</div>',
+      myAttrsHtml,
+      '<div style="font:600 9.5px \'JetBrains Mono\',monospace;color:var(--text-dim);margin:10px 0 6px;letter-spacing:.06em;">관계 · RELATIONS (' + connEdges.length + ')</div>',
       connHtml,
       '<button type="button" id="gi-prof" style="width:100%;margin-top:6px;padding:7px;border-radius:10px;border:1px solid var(--border);background:var(--bg-surface);color:var(--text);font:500 11px \'Inter\',\'Noto Sans KR\',sans-serif;cursor:pointer;">프로필 자세히 보기</button>'
     ].join('');
@@ -4660,11 +4732,21 @@ async function graphPage(me) {
       ctx.restore();
     }
 
+    var cAttr = '#d97706';
+    var cCatRel = '#0284c7';
+    function getEdgeColor(e, isRel) {
+      if (e.relType === 'interacts') return cAccent;
+      if (e.relType === 'same_category') return cCatRel;
+      if (e.relType === 'similar_attr' || e.relType === 'has_attr') return cAttr;
+      return (focus && isRel) ? cAccent : cMuted;
+    }
+
     ctx.save();
     ctx.translate(w / 2 + cam.x, h / 2 + cam.y);
     ctx.scale(cam.z, cam.z);
 
-    // 엣지 그리기
+    // 엣지 그리기 & 포커스된 관계 라벨 수집
+    var relLabels = [];
     for (var i = 0; i < edges.length; i++) {
       var e = edges[i];
       if (!isEdgeVisible(e)) continue;
@@ -4674,15 +4756,17 @@ async function graphPage(me) {
       var isRel = !focus || e.source === focus.id || e.target === focus.id;
       if (q && !(s.label.toLowerCase().includes(q) || t.label.toLowerCase().includes(q))) isRel = false;
 
-      var edgeColor = (focus && isRel) || e.kind === 'user-user' ? cAccent : cMuted;
+      var edgeColor = getEdgeColor(e, isRel);
       var ewDraw = (showKeywords && !showTags) ? Math.min(6, (e.sim || 0) * 10) : e.weight;
       var lw = ((e.kind === 'user-user' ? (1.1 + ewDraw * 0.45) : 0.9) * gSettings.linkWidth) / cam.z;
 
       ctx.save();
-      ctx.globalAlpha = isRel ? (e.kind === 'user-user' ? 0.65 : 0.35) : 0.08;
+      ctx.globalAlpha = isRel ? (e.kind === 'user-user' ? 0.68 : 0.36) : 0.07;
       ctx.strokeStyle = edgeColor;
       ctx.lineWidth = lw;
-      if (e.kind === 'user-tag' || e.kind === 'user-kw') ctx.setLineDash([3 / cam.z, 3 / cam.z]);
+      if (e.kind === 'user-tag' || e.kind === 'user-kw' || e.relType === 'similar_attr') {
+        ctx.setLineDash(e.relType === 'similar_attr' ? [5 / cam.z, 3 / cam.z] : [3 / cam.z, 3 / cam.z]);
+      }
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
       ctx.lineTo(t.x, t.y);
@@ -4704,6 +4788,10 @@ async function graphPage(me) {
         }
       }
       ctx.restore();
+
+      if (focus && isRel && e.relLabel) {
+        relLabels.push({ x: (s.x + t.x) / 2, y: (s.y + t.y) / 2, text: e.relLabel, color: edgeColor });
+      }
     }
 
     // 노드 그리기 & 라벨 후보 수집
@@ -4723,21 +4811,26 @@ async function graphPage(me) {
       if (n.kind === 'tag' || n.kind === 'kw') {
         ctx.beginPath();
         if (n.kind === 'kw') {
-          // 키워드 노드 (다이아몬드형)
+          // 속성(키워드) 노드 — 다이아몬드형
           ctx.moveTo(n.x, n.y - nr);
           ctx.lineTo(n.x + nr, n.y);
           ctx.lineTo(n.x, n.y + nr);
           ctx.lineTo(n.x - nr, n.y);
           ctx.closePath();
-          ctx.fillStyle = (n === hoverNode || n === selectedNode) ? cAccent : 'rgba(0,117,74,0.14)';
+          ctx.fillStyle = (n === hoverNode || n === selectedNode) ? cAttr : 'rgba(217,119,6,0.16)';
+          ctx.fill();
+          ctx.lineWidth = 1.6 / cam.z;
+          ctx.strokeStyle = cAttr;
+          ctx.stroke();
         } else {
+          // 범주(#태그) 노드 — 원형
           ctx.arc(n.x, n.y, nr, 0, Math.PI * 2);
           ctx.fillStyle = (n === hoverNode || n === selectedNode) ? cAccent : cPaper;
+          ctx.fill();
+          ctx.lineWidth = 1.6 / cam.z;
+          ctx.strokeStyle = cAccent;
+          ctx.stroke();
         }
-        ctx.fill();
-        ctx.lineWidth = 1.6 / cam.z;
-        ctx.strokeStyle = cAccent;
-        ctx.stroke();
       } else {
         // 사용자 노드 (아바타 또는 이니셜 원)
         ctx.beginPath();
@@ -4817,9 +4910,42 @@ async function graphPage(me) {
       ctx.lineJoin = 'round';
       ctx.strokeStyle = cBg;
       ctx.strokeText(n.label, lx, ly);
-      ctx.fillStyle = (n.kind === 'tag' || n.kind === 'kw') ? cAccent : cText;
+      ctx.fillStyle = n.kind === 'kw' ? cAttr : (n.kind === 'tag' ? cAccent : cText);
       ctx.fillText(n.label, lx, ly);
       ctx.restore();
+    }
+
+    // 포커스된 엣지의 관계(Relation) 라벨 배지 렌더링
+    if (relLabels.length && cam.z > 0.55) {
+      ctx.font = '600 9.5px "Inter", "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (var i = 0; i < Math.min(18, relLabels.length); i++) {
+        var rl = relLabels[i];
+        var rx = w / 2 + cam.x + rl.x * cam.z;
+        var ry = h / 2 + cam.y + rl.y * cam.z;
+        var rw = ctx.measureText(rl.text).width + 10;
+        var rh = 16;
+        var rbox = { x1: rx - rw / 2, y1: ry - rh / 2, x2: rx + rw / 2, y2: ry + rh / 2 };
+        var rOver = false;
+        for (var j = 0; j < placedBoxes.length; j++) {
+          var pb = placedBoxes[j];
+          if (!(rbox.x2 < pb.x1 || rbox.x1 > pb.x2 || rbox.y2 < pb.y1 || rbox.y1 > pb.y2)) { rOver = true; break; }
+        }
+        if (rOver) continue;
+        placedBoxes.push(rbox);
+        ctx.save();
+        ctx.fillStyle = cPaper;
+        ctx.strokeStyle = rl.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(rbox.x1, rbox.y1, rw, rh, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = rl.color;
+        ctx.fillText(rl.text, rx, ry + 0.5);
+        ctx.restore();
+      }
     }
   }
 
