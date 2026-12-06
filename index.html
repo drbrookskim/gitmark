@@ -604,6 +604,50 @@
     @media (min-width: 768px) {
       .graph-inspector { bottom: 20px; }
     }
+    .graph-settings {
+      position: absolute;
+      top: 62px;
+      right: 14px;
+      width: min(260px, calc(100vw - 28px));
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.18);
+      z-index: 19;
+      animation: sm-panel-in .16s ease both;
+    }
+    .graph-setting-row {
+      margin-bottom: 11px;
+    }
+    .graph-setting-row:last-child { margin-bottom: 0; }
+    .graph-setting-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font: 500 11px 'JetBrains Mono', monospace;
+      color: var(--text);
+      margin-bottom: 5px;
+    }
+    .graph-setting-val {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .graph-range {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 4px;
+    }
+    .graph-toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font: 500 11px 'JetBrains Mono', monospace;
+      color: var(--text);
+      padding-top: 4px;
+      cursor: pointer;
+    }
     .sticky-header {
       position: sticky; top: 0; z-index: 10;
       background: var(--paper); border-bottom: 1px solid var(--rail);
@@ -3890,11 +3934,54 @@ async function graphPage(me) {
       '<input id="g-search" class="graph-search-inp" type="text" placeholder="노드/태그 검색…">',
       '<button type="button" id="g-toggle-tags" class="graph-pill-btn on">#tags</button>',
       '<button type="button" id="g-reset" class="graph-pill-btn" title="중앙 맞춤">fit</button>',
+      '<button type="button" id="g-settings-btn" class="graph-pill-btn" title="그래프 설정"><i class="ti ti-adjustments-horizontal" style="font-size:13px;"></i></button>',
     '</div>'
   ].join('');
   wrap.appendChild(hudTop);
 
   hudTop.querySelector('#g-back').onclick = function() { R.go('/'); };
+
+  var DEFAULT_G_SETTINGS = { nodeScale: 1, linkDist: 1, linkWidth: 1, showArrows: true };
+  var gSettings = Object.assign({}, DEFAULT_G_SETTINGS);
+  try {
+    var savedGs = JSON.parse(localStorage.getItem('gm_graph_settings') || 'null');
+    if (savedGs && typeof savedGs === 'object') {
+      if (typeof savedGs.nodeScale === 'number') gSettings.nodeScale = Math.min(2, Math.max(0.5, savedGs.nodeScale));
+      if (typeof savedGs.linkDist === 'number') gSettings.linkDist = Math.min(2.2, Math.max(0.5, savedGs.linkDist));
+      if (typeof savedGs.linkWidth === 'number') gSettings.linkWidth = Math.min(2.5, Math.max(0.4, savedGs.linkWidth));
+      if (typeof savedGs.showArrows === 'boolean') gSettings.showArrows = savedGs.showArrows;
+    }
+  } catch (e) {}
+  function saveGraphSettings() {
+    try { localStorage.setItem('gm_graph_settings', JSON.stringify(gSettings)); } catch (e) {}
+  }
+
+  var settingsPanel = document.createElement('div');
+  settingsPanel.className = 'graph-settings';
+  settingsPanel.style.display = 'none';
+  settingsPanel.innerHTML = [
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">',
+      '<span style="font:700 12px \'JetBrains Mono\',monospace;color:var(--text);">표시 설정</span>',
+      '<button type="button" id="gs-reset" style="background:none;border:none;cursor:pointer;font:500 10.5px \'JetBrains Mono\',monospace;color:var(--text-dim);">초기화</button>',
+    '</div>',
+    '<div class="graph-setting-row">',
+      '<div class="graph-setting-hdr"><span>노드 크기</span><span id="gs-node-val" class="graph-setting-val">' + gSettings.nodeScale.toFixed(1) + 'x</span></div>',
+      '<input id="gs-node" class="graph-range" type="range" min="0.5" max="2.0" step="0.1" value="' + gSettings.nodeScale + '">',
+    '</div>',
+    '<div class="graph-setting-row">',
+      '<div class="graph-setting-hdr"><span>링크 길이</span><span id="gs-dist-val" class="graph-setting-val">' + gSettings.linkDist.toFixed(1) + 'x</span></div>',
+      '<input id="gs-dist" class="graph-range" type="range" min="0.5" max="2.2" step="0.1" value="' + gSettings.linkDist + '">',
+    '</div>',
+    '<div class="graph-setting-row">',
+      '<div class="graph-setting-hdr"><span>링크 굵기</span><span id="gs-width-val" class="graph-setting-val">' + gSettings.linkWidth.toFixed(1) + 'x</span></div>',
+      '<input id="gs-width" class="graph-range" type="range" min="0.4" max="2.5" step="0.1" value="' + gSettings.linkWidth + '">',
+    '</div>',
+    '<label class="graph-toggle-row">',
+      '<span>화살표 표시</span>',
+      '<input id="gs-arrows" type="checkbox"' + (gSettings.showArrows ? ' checked' : '') + ' style="accent-color:var(--accent);width:15px;height:15px;cursor:pointer;">',
+    '</label>'
+  ].join('');
+  wrap.appendChild(settingsPanel);
 
   var canvas = document.createElement('canvas');
   canvas.className = 'graph-canvas';
@@ -3911,7 +3998,7 @@ async function graphPage(me) {
   var now60m = Date.now() - 60000;
   var [postsRes, cmtsRes] = await Promise.all([
     SB.from('posts').select('id,uid,nick,pseudo,txt,tags,at').or('del.is.null,del.gt.' + now60m).order('at', { ascending: false }).limit(300),
-    SB.from('comments').select('uid,post_id,at').or('del.is.null,del.gt.' + now60m).order('at', { ascending: false }).limit(400)
+    SB.from('comments').select('id,uid,post_id,parent_id,txt,at').or('del.is.null,del.gt.' + now60m).order('at', { ascending: false }).limit(400)
   ]);
   var allPosts = postsRes.data || [];
   var allCmts = cmtsRes.data || [];
@@ -3923,7 +4010,9 @@ async function graphPage(me) {
     postAuthorMap[p.id] = p.uid;
     if (p.uid && !userSeed[p.uid]) userSeed[p.uid] = { uid: p.uid, nick: p.nick || '익명', pseudo: !!p.pseudo };
   });
+  var cmtAuthorMap = {};
   allCmts.forEach(function(c) {
+    if (c.id && c.uid) cmtAuthorMap[c.id] = c.uid;
     if (c.uid && !userSeed[c.uid]) userSeed[c.uid] = { uid: c.uid, nick: '익명', pseudo: false };
   });
 
@@ -3995,6 +4084,14 @@ async function graphPage(me) {
     });
   });
 
+  // 댓글 본문 키워드 분석 (TF-IDF 반영)
+  allCmts.forEach(function(c) {
+    var u = userInfo[c.uid];
+    if (!u || !c.txt) return;
+    var cTf = tokenize(c.txt, 0.9);
+    Object.keys(cTf).forEach(function(k) { u.tf[k] = (u.tf[k] || 0) + cTf[k]; });
+  });
+
   // DF 및 TF-IDF 계산
   var df = {};
   var N_DOCS = Math.max(1, allUids.length);
@@ -4017,13 +4114,26 @@ async function graphPage(me) {
     norms[uid] = Math.sqrt(sumSq);
   });
 
-  // 댓글 상호작용 집계
-  var cmtPair = {}; // "uidA|uidB" -> count
+  // 댓글/대댓글 상호작용 집계
+  var cmtPair = {};   // "uidA|uidB" -> count (게시글 댓글)
+  var replyPair = {}; // "uidA|uidB" -> count (대댓글 직접 대화)
+  var cmtDir = {};    // "commenter>target" -> count
   allCmts.forEach(function(c) {
+    if (!c.uid) return;
     var author = postAuthorMap[c.post_id];
-    if (!author || !c.uid || author === c.uid) return;
-    var key = author < c.uid ? author + '|' + c.uid : c.uid + '|' + author;
-    cmtPair[key] = (cmtPair[key] || 0) + 1;
+    if (author && author !== c.uid) {
+      var key = author < c.uid ? author + '|' + c.uid : c.uid + '|' + author;
+      cmtPair[key] = (cmtPair[key] || 0) + 1;
+      cmtDir[c.uid + '>' + author] = (cmtDir[c.uid + '>' + author] || 0) + 1;
+    }
+    if (c.parent_id) {
+      var parentUid = cmtAuthorMap[c.parent_id];
+      if (parentUid && parentUid !== c.uid) {
+        var rKey = parentUid < c.uid ? parentUid + '|' + c.uid : c.uid + '|' + parentUid;
+        replyPair[rKey] = (replyPair[rKey] || 0) + 1;
+        cmtDir[c.uid + '>' + parentUid] = (cmtDir[c.uid + '>' + parentUid] || 0) + 1;
+      }
+    }
   });
 
   // 3) 그래프 노드 & 엣지 구성
@@ -4102,6 +4212,7 @@ async function graphPage(me) {
       var sharedTags = Object.keys(userInfo[u1].tags).filter(function(t) { return !!userInfo[u2].tags[t]; });
       var pairKey = u1 < u2 ? u1 + '|' + u2 : u2 + '|' + u1;
       var cmtCnt = cmtPair[pairKey] || 0;
+      var replyCnt = replyPair[pairKey] || 0;
 
       var v1 = tfidf[u1], v2 = tfidf[u2];
       var dot = 0;
@@ -4117,8 +4228,8 @@ async function graphPage(me) {
       sharedKwScores.sort(function(a, b) { return b.score - a.score; });
       var topKws = sharedKwScores.slice(0, 4).map(function(x) { return x.kw; });
 
-      if (sharedTags.length > 0 || cmtCnt > 0 || sim >= 0.08) {
-        var weight = sharedTags.length * 1.4 + cmtCnt * 1.2 + sim * 5;
+      if (sharedTags.length > 0 || cmtCnt > 0 || replyCnt > 0 || sim >= 0.08) {
+        var weight = sharedTags.length * 1.4 + cmtCnt * 1.2 + replyCnt * 1.4 + sim * 5;
         addEdge({
           kind: 'user-user',
           source: 'u:' + u1,
@@ -4127,6 +4238,9 @@ async function graphPage(me) {
           sharedTags: sharedTags,
           sharedKeywords: topKws,
           cmtCount: cmtCnt,
+          replyCount: replyCnt,
+          dirForward: !!(cmtDir[u1 + '>' + u2]),
+          dirBackward: !!(cmtDir[u2 + '>' + u1]),
           sim: sim
         });
       }
@@ -4192,7 +4306,7 @@ async function graphPage(me) {
       var n = nodes[i];
       if (!showTags && n.kind === 'tag') continue;
       var dx = w.x - n.x, dy = w.y - n.y;
-      var hitR = n.r + 6 / cam.z;
+      var hitR = n.r * gSettings.nodeScale + 6 / cam.z;
       if (dx * dx + dy * dy <= hitR * hitR) return n;
     }
     return null;
@@ -4236,6 +4350,7 @@ async function graphPage(me) {
           (e.sharedTags || []).slice(0, 3).forEach(function(t) { reasons.push('#' + esc(t)); });
           (e.sharedKeywords || []).slice(0, 3).forEach(function(k) { reasons.push(esc(k)); });
           if (e.cmtCount) reasons.push('댓글 ' + e.cmtCount);
+          if (e.replyCount) reasons.push('답글 ' + e.replyCount);
           return '<div data-jump="' + esc(otherId) + '" style="padding:7px 9px;border-radius:10px;background:var(--bg-surface);cursor:pointer;margin-bottom:5px;">'
             + '<div style="font:600 11.5px \'JetBrains Mono\',monospace;color:var(--text);">' + esc(other ? other.label : '') + '</div>'
             + '<div style="font:400 10.5px \'Inter\',\'Noto Sans KR\',sans-serif;color:var(--accent);margin-top:2px;">' + reasons.join(' · ') + '</div>'
@@ -4283,13 +4398,14 @@ async function graphPage(me) {
     }
 
     // 노드 간 척력
+    var minDistSq = Math.max(250, Math.pow(20 * gSettings.nodeScale, 2));
     for (var i = 0; i < activeNodes.length; i++) {
       for (var j = i + 1; j < activeNodes.length; j++) {
         var a = activeNodes[i], b = activeNodes[j];
         var dx = b.x - a.x, dy = b.y - a.y;
-        var dist2 = Math.max(250, dx * dx + dy * dy);
+        var dist2 = Math.max(minDistSq, dx * dx + dy * dy);
         var dist = Math.sqrt(dist2);
-        var rep = ((a.kind === 'tag' || b.kind === 'tag') ? 1600 : 3200) / dist2;
+        var rep = ((a.kind === 'tag' || b.kind === 'tag') ? 1600 : 3200) * Math.max(0.85, gSettings.nodeScale) / dist2;
         var fx = (dx / dist) * rep * alpha;
         var fy = (dy / dist) * rep * alpha;
         if (a !== dragNode) { a.vx -= fx; a.vy -= fy; }
@@ -4304,7 +4420,7 @@ async function graphPage(me) {
       if (!s || !t) continue;
       var dx = t.x - s.x, dy = t.y - s.y;
       var dist = Math.sqrt(dx * dx + dy * dy) || 1;
-      var rest = e.kind === 'user-tag' ? 88 : Math.max(75, 165 - e.weight * 14);
+      var rest = (e.kind === 'user-tag' ? 88 : Math.max(75, 165 - e.weight * 14)) * gSettings.linkDist;
       var f = (dist - rest) * (e.kind === 'user-tag' ? 0.025 : 0.032) * alpha;
       var fx = (dx / dist) * f;
       var fy = (dy / dist) * f;
@@ -4337,10 +4453,30 @@ async function graphPage(me) {
     var cAccent = cssVar('--accent', '#00754A');
     var cBorder = cssVar('--border', '#e0ddd7');
     var cPaper = cssVar('--paper', '#ffffff');
+    var cBg = cssVar('--bg', '#f8f7f4');
 
     var focus = hoverNode || selectedNode;
     var focusNeighbors = focus ? adj[focus.id] : null;
     var q = searchQ.trim().toLowerCase();
+
+    function drawArrowHead(fx, fy, tx, ty, targetR, arrowLen, color) {
+      var dx = tx - fx, dy = ty - fy;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < targetR + arrowLen + 2 / cam.z) return;
+      var ang = Math.atan2(dy, dx);
+      var tipX = tx - Math.cos(ang) * (targetR + 2 / cam.z);
+      var tipY = ty - Math.sin(ang) * (targetR + 2 / cam.z);
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(tipX - Math.cos(ang - 0.42) * arrowLen, tipY - Math.sin(ang - 0.42) * arrowLen);
+      ctx.lineTo(tipX - Math.cos(ang + 0.42) * arrowLen, tipY - Math.sin(ang + 0.42) * arrowLen);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(w / 2 + cam.x, h / 2 + cam.y);
@@ -4356,23 +4492,44 @@ async function graphPage(me) {
       var isRel = !focus || e.source === focus.id || e.target === focus.id;
       if (q && !(s.label.toLowerCase().includes(q) || t.label.toLowerCase().includes(q))) isRel = false;
 
+      var edgeColor = (focus && isRel) || e.kind === 'user-user' ? cAccent : cMuted;
+      var lw = ((e.kind === 'user-user' ? (1.1 + e.weight * 0.45) : 0.9) * gSettings.linkWidth) / cam.z;
+
       ctx.save();
       ctx.globalAlpha = isRel ? (e.kind === 'user-user' ? 0.65 : 0.35) : 0.08;
-      ctx.strokeStyle = (focus && isRel) || e.kind === 'user-user' ? cAccent : cMuted;
-      ctx.lineWidth = (e.kind === 'user-user' ? (1.1 + e.weight * 0.45) : 0.9) / cam.z;
+      ctx.strokeStyle = edgeColor;
+      ctx.lineWidth = lw;
       if (e.kind === 'user-tag') ctx.setLineDash([3 / cam.z, 3 / cam.z]);
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
       ctx.lineTo(t.x, t.y);
       ctx.stroke();
+
+      if (gSettings.showArrows) {
+        var sr = s.r * gSettings.nodeScale;
+        var tr = t.r * gSettings.nodeScale;
+        var aLen = Math.max(5 / cam.z, Math.min(11 / cam.z, lw * 3.4));
+        if (e.kind === 'user-tag') {
+          drawArrowHead(s.x, s.y, t.x, t.y, tr, aLen * 0.85, edgeColor);
+        } else {
+          if (e.dirForward || (!e.dirForward && !e.dirBackward)) {
+            drawArrowHead(s.x, s.y, t.x, t.y, tr, aLen, edgeColor);
+          }
+          if (e.dirBackward) {
+            drawArrowHead(t.x, t.y, s.x, s.y, sr, aLen, edgeColor);
+          }
+        }
+      }
       ctx.restore();
     }
 
-    // 노드 그리기
+    // 노드 그리기 & 라벨 후보 수집
+    var labelCandidates = [];
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
       if (!showTags && n.kind === 'tag') continue;
 
+      var nr = n.r * gSettings.nodeScale;
       var isMatch = !q || n.label.toLowerCase().includes(q);
       var isFocus = !focus || n === focus || (focusNeighbors && focusNeighbors.has(n.id));
       var alphaNode = (isFocus && isMatch) ? 1 : 0.14;
@@ -4382,7 +4539,7 @@ async function graphPage(me) {
 
       if (n.kind === 'tag') {
         ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.arc(n.x, n.y, nr, 0, Math.PI * 2);
         ctx.fillStyle = (n === hoverNode || n === selectedNode) ? cAccent : cPaper;
         ctx.fill();
         ctx.lineWidth = 1.6 / cam.z;
@@ -4391,42 +4548,86 @@ async function graphPage(me) {
       } else {
         // 사용자 노드 (아바타 또는 이니셜 원)
         ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.arc(n.x, n.y, nr, 0, Math.PI * 2);
         if (n.img && n.img.complete && n.img.naturalWidth > 0) {
           ctx.save();
           ctx.clip();
-          ctx.drawImage(n.img, n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+          ctx.drawImage(n.img, n.x - nr, n.y - nr, nr * 2, nr * 2);
           ctx.restore();
         } else {
           var col = nick2color(n.label);
           ctx.fillStyle = col.avBg;
           ctx.fill();
           ctx.fillStyle = col.avText;
-          ctx.font = '700 ' + Math.round(n.r * 0.85) + 'px "JetBrains Mono", monospace';
+          ctx.font = '700 ' + Math.round(nr * 0.85) + 'px "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(getInitial(n.label), n.x, n.y + 0.5);
         }
         ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.arc(n.x, n.y, nr, 0, Math.PI * 2);
         ctx.lineWidth = (n.uid === me.uid || n === hoverNode || n === selectedNode ? 2.4 : 1.2) / cam.z;
         ctx.strokeStyle = (n.uid === me.uid || n === hoverNode || n === selectedNode) ? cAccent : cBorder;
         ctx.stroke();
       }
 
-      // 라벨
-      if (cam.z > 0.55 || n === hoverNode || n === selectedNode || n.uid === me.uid || (q && isMatch)) {
-        ctx.font = (n.kind === 'tag' ? '500 ' : '600 ') + (11 / Math.min(1.4, Math.max(0.8, cam.z))) + 'px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = n.kind === 'tag' ? cAccent : cText;
-        ctx.fillText(n.label, n.x, n.y + n.r + 4 / cam.z);
-      }
-
       ctx.restore();
+
+      if (cam.z > 0.55 || n === hoverNode || n === selectedNode || n.uid === me.uid || (q && isMatch)) {
+        var prio = 0;
+        if (n === selectedNode) prio = 10000;
+        else if (n === hoverNode) prio = 9000;
+        else if (n.uid === me.uid) prio = 8000;
+        else if (q && isMatch) prio = 7000;
+        else if (focusNeighbors && focusNeighbors.has(n.id)) prio = 6000;
+        else prio = (n.kind === 'user' ? 1000 : 0) + (adj[n.id] ? adj[n.id].size : 0) * 10 + n.r;
+        labelCandidates.push({ node: n, nr: nr, alpha: alphaNode, prio: prio, force: (n === hoverNode || n === selectedNode) });
+      }
     }
 
     ctx.restore();
+
+    // 라벨 그리기 (화면 좌표 기준 우선순위 정렬 + AABB 겹침 방지)
+    labelCandidates.sort(function(a, b) { return b.prio - a.prio; });
+    var placedBoxes = [];
+    var fontPx = (11 / Math.min(1.4, Math.max(0.8, cam.z))) * cam.z;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (var i = 0; i < labelCandidates.length; i++) {
+      var lc = labelCandidates[i];
+      var n = lc.node;
+      var sx = w / 2 + cam.x + n.x * cam.z;
+      var sy = h / 2 + cam.y + n.y * cam.z;
+      var nrScreen = lc.nr * cam.z;
+      ctx.font = (n.kind === 'tag' ? '500 ' : '600 ') + fontPx.toFixed(1) + 'px "JetBrains Mono", monospace';
+      var tw = ctx.measureText(n.label).width;
+      var lx = sx;
+      var ly = sy + nrScreen + 4;
+      var box = { x1: lx - tw / 2 - 4, y1: ly - 1, x2: lx + tw / 2 + 4, y2: ly + fontPx + 2 };
+
+      var overlaps = false;
+      if (!lc.force) {
+        for (var j = 0; j < placedBoxes.length; j++) {
+          var b = placedBoxes[j];
+          if (!(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)) {
+            overlaps = true;
+            break;
+          }
+        }
+      }
+      if (overlaps) continue;
+      placedBoxes.push(box);
+
+      ctx.save();
+      ctx.globalAlpha = lc.alpha;
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = cBg;
+      ctx.strokeText(n.label, lx, ly);
+      ctx.fillStyle = n.kind === 'tag' ? cAccent : cText;
+      ctx.fillText(n.label, lx, ly);
+      ctx.restore();
+    }
   }
 
   var mounted = false;
@@ -4529,6 +4730,51 @@ async function graphPage(me) {
   hudTop.querySelector('#g-reset').onclick = function() {
     cam = { x: 0, y: 0, z: 1 };
     alpha = Math.max(alpha, 0.5);
+  };
+
+  var settingsBtn = hudTop.querySelector('#g-settings-btn');
+  settingsBtn.onclick = function() {
+    var open = settingsPanel.style.display === 'none';
+    settingsPanel.style.display = open ? 'block' : 'none';
+    settingsBtn.classList.toggle('on', open);
+  };
+  var inpNode = settingsPanel.querySelector('#gs-node');
+  var inpDist = settingsPanel.querySelector('#gs-dist');
+  var inpWidth = settingsPanel.querySelector('#gs-width');
+  var inpArrows = settingsPanel.querySelector('#gs-arrows');
+  var valNode = settingsPanel.querySelector('#gs-node-val');
+  var valDist = settingsPanel.querySelector('#gs-dist-val');
+  var valWidth = settingsPanel.querySelector('#gs-width-val');
+
+  inpNode.oninput = function() {
+    gSettings.nodeScale = parseFloat(this.value) || 1;
+    valNode.textContent = gSettings.nodeScale.toFixed(1) + 'x';
+    alpha = Math.max(alpha, 0.2);
+    saveGraphSettings();
+  };
+  inpDist.oninput = function() {
+    gSettings.linkDist = parseFloat(this.value) || 1;
+    valDist.textContent = gSettings.linkDist.toFixed(1) + 'x';
+    alpha = Math.max(alpha, 0.45);
+    saveGraphSettings();
+  };
+  inpWidth.oninput = function() {
+    gSettings.linkWidth = parseFloat(this.value) || 1;
+    valWidth.textContent = gSettings.linkWidth.toFixed(1) + 'x';
+    saveGraphSettings();
+  };
+  inpArrows.onchange = function() {
+    gSettings.showArrows = !!this.checked;
+    saveGraphSettings();
+  };
+  settingsPanel.querySelector('#gs-reset').onclick = function() {
+    gSettings = Object.assign({}, DEFAULT_G_SETTINGS);
+    inpNode.value = gSettings.nodeScale; valNode.textContent = gSettings.nodeScale.toFixed(1) + 'x';
+    inpDist.value = gSettings.linkDist; valDist.textContent = gSettings.linkDist.toFixed(1) + 'x';
+    inpWidth.value = gSettings.linkWidth; valWidth.textContent = gSettings.linkWidth.toFixed(1) + 'x';
+    inpArrows.checked = gSettings.showArrows;
+    alpha = Math.max(alpha, 0.45);
+    saveGraphSettings();
   };
 
   return wrap;
