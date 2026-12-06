@@ -1406,8 +1406,30 @@ function serviceIconHtml(url) {
 }
 window.serviceIconHtml = serviceIconHtml;
 
+var ONTO_RELS = {
+  inspired_by: { label: '영감', color: '#e11d48' },
+  summarizes:  { label: '요약', color: '#0284c7' },
+  evidence:    { label: '근거', color: '#059669' },
+  critiques:   { label: '반론', color: '#d97706' },
+  references:  { label: '연관', color: '#8b5cf6' }
+};
+
+function extractLinkRefs(txt) {
+  var refs = [];
+  var re = /\[\[link:([a-zA-Z0-9_-]+)\|([a-z_]+)\|([^\]]*?)\]\]/g;
+  var m;
+  while ((m = re.exec(txt || '')) !== null) {
+    refs.push({ postId: m[1], relType: ONTO_RELS[m[2]] ? m[2] : 'references', label: m[3] });
+  }
+  return refs;
+}
+
+function stripLinkRefs(txt) {
+  return (txt || '').replace(/\s*\[\[link:[^\]]+\]\]/g, '').trim();
+}
+
 function extractTags(txt) {
-  var m = (txt || '').match(/#([가-힣a-zA-Z0-9_]+)/g) || [];
+  var m = (stripLinkRefs(txt)).match(/#([가-힣a-zA-Z0-9_]+)/g) || [];
   return m.map(function(t) { return t.slice(1).toLowerCase(); });
 }
 
@@ -1430,6 +1452,10 @@ function linkify(txt) {
 // 굵게/기울임/코드/헤딩/인용/목록만 지원 (전체 CommonMark 아님)
 function renderMarkdown(txt) {
   var html = linkify(txt)
+    .replace(/\[\[link:([a-zA-Z0-9_-]+)\|([a-z_]+)\|([^\]]*?)\]\]/g, function(_, pid, rel, lbl) {
+      var r = ONTO_RELS[rel] || ONTO_RELS.references;
+      return '<span onclick="event.stopPropagation();R.go(\'/post/' + pid + '\')" style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;border:1px solid ' + r.color + '44;background:' + r.color + '14;color:' + r.color + ';font:600 10.5px \'JetBrains Mono\',monospace;cursor:pointer;vertical-align:middle;margin:2px 2px 2px 0;">🔗 ' + r.label + ' · ' + lbl + '</span>';
+    })
     .replace(/`([^`]+?)`/g, '<code style="background:var(--bg-surface);padding:1px 5px;border-radius:4px;font-family:\'JetBrains Mono\',monospace;font-size:.9em;">$1</code>')
     .replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>')
     .replace(/\*([^*]+?)\*/g, '<i>$1</i>');
@@ -1714,6 +1740,7 @@ var _feedTab = 'casual';
 var _cachedMe = null;
 var _writeDraft = '';
 var _writeType = 'casual'; // casual | link
+var _writeLinkedPost = null; // { id, relType, label }
 var _activeTag = null;
 
 function _setTagFilter(tag) {
@@ -2500,7 +2527,7 @@ async function feedPage(me) {
     tabSwitcher.className = 'feed-tab-switcher';
     var btnCasual = document.createElement('button');
     btnCasual.className = 'feed-tab-btn active';
-    btnCasual.textContent = 'casual mark';
+    btnCasual.textContent = 'message mark';
     var btnLink = document.createElement('button');
     btnLink.className = 'feed-tab-btn';
     btnLink.textContent = 'link mark';
@@ -2510,7 +2537,7 @@ async function feedPage(me) {
 
     var colHdr = document.createElement('div');
     colHdr.className = 'feed-branch-header';
-    colHdr.innerHTML = '<div class="fbh-left">casual mark ←</div><div class="fbh-sep"></div><div class="fbh-right">→ link mark</div>';
+    colHdr.innerHTML = '<div class="fbh-left">message mark ←</div><div class="fbh-sep"></div><div class="fbh-right">→ link mark</div>';
     feedHdrWrap.appendChild(colHdr);
 
     // 래퍼 높이만큼 콘텐츠 padding-top 동적 적용
@@ -3049,6 +3076,10 @@ function writePage(me) {
     submitBtn.style.opacity = '.3';
     var now = Date.now();
     var allTags = extractTags(txt).concat(_writeTags).filter(function(t,i,a){ return a.indexOf(t)===i; });
+    if (_writeLinkedPost && _writeLinkedPost.id) {
+      var refTok = '[[link:' + _writeLinkedPost.id + '|' + (_writeLinkedPost.relType || 'references') + '|' + (_writeLinkedPost.label || 'link') + ']]';
+      if ((txt + '\n' + refTok).length <= MAX) txt = txt + '\n' + refTok;
+    }
     var postNick = anonOn ? '익명' : me.nick;
     var postPseudo = anonOn ? true : me.pseudo;
     var newPostId = mkId();
@@ -3058,6 +3089,7 @@ function writePage(me) {
     if (submittedUrl) fetchOgImageAndSave(newPostId, submittedUrl);
     _writeTags = [];
     _writeDraft = '';
+    _writeLinkedPost = null;
     R.go('/');
   };
   hdr.appendChild(cancelBtn);
@@ -3070,7 +3102,7 @@ function writePage(me) {
   writeTabBar.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;background:var(--paper);border-bottom:1px solid var(--border);';
   var wTabCasual = document.createElement('button');
   wTabCasual.style.cssText = 'text-align:center;padding:13px 0;font:600 13px \'JetBrains Mono\',monospace;color:var(--text-muted);background:none;border:none;cursor:pointer;';
-  wTabCasual.textContent = 'casual mark';
+  wTabCasual.textContent = 'message mark';
   var wTabLink = document.createElement('button');
   wTabLink.style.cssText = 'text-align:center;padding:13px 0;font:600 13px \'JetBrains Mono\',monospace;color:var(--text-muted);background:none;border:none;cursor:pointer;';
   wTabLink.textContent = 'link mark';
@@ -3102,7 +3134,7 @@ function writePage(me) {
   var body = document.createElement('div');
   body.style.cssText = 'padding:12px 16px;flex:1;display:flex;flex-direction:column;gap:10px;overflow-y:auto;';
 
-  // ── 붙일 곳 카드 — +casual mark / +link mark 알약 ─────────────────
+  // ── 붙일 곳 카드 — +message mark / +link mark 알약 ─────────────────
   var attachCard = document.createElement('div');
   attachCard.style.cssText = 'border:1.5px dashed var(--border);border-radius:14px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:7px;align-items:center;';
   var attachLabel = document.createElement('span');
@@ -3133,9 +3165,98 @@ function writePage(me) {
     pill.dataset.label = label;
     return pill;
   }
-  attachCard.appendChild(makePill('casual mark', 'casual'));
+  attachCard.appendChild(makePill('message mark', 'casual'));
   attachCard.appendChild(makePill('link mark', 'link'));
+
+  // ── 온톨로지 링크 연결(Message → Link) 선택기 ───────────────────────
+  var linkConnectBtn = document.createElement('span');
+  linkConnectBtn.style.cssText = 'margin-left:auto;display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:100px;border:1px solid var(--border);font:600 10.5px \'JetBrains Mono\',monospace;color:var(--text-muted);cursor:pointer;transition:all .15s;';
+  linkConnectBtn.innerHTML = '<i class="ti ti-link" style="font-size:12px;"></i> <span>링크 연결</span>';
+  attachCard.appendChild(linkConnectBtn);
   body.appendChild(attachCard);
+
+  var linkRefBox = document.createElement('div');
+  linkRefBox.style.cssText = 'display:none;border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--bg-surface);flex-direction:column;gap:8px;';
+  body.appendChild(linkRefBox);
+
+  var linkSelectedBar = document.createElement('div');
+  linkSelectedBar.style.cssText = 'display:none;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 11px;border-radius:10px;border:1px solid rgba(14,165,233,.35);background:rgba(14,165,233,.07);font:500 11px \'JetBrains Mono\',monospace;';
+  body.appendChild(linkSelectedBar);
+
+  function renderSelectedLinkBar() {
+    if (!_writeLinkedPost) { linkSelectedBar.style.display = 'none'; return; }
+    var r = ONTO_RELS[_writeLinkedPost.relType] || ONTO_RELS.references;
+    linkSelectedBar.style.display = 'flex';
+    linkSelectedBar.innerHTML = [
+      '<span style="color:' + r.color + ';font-weight:700;">[' + esc(r.label) + ']</span>',
+      '<span style="color:var(--text);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🔗 ' + esc(_writeLinkedPost.label) + '</span>',
+      '<button type="button" id="w-link-clear" style="background:none;border:none;cursor:pointer;color:var(--text-dim);font-size:13px;padding:0 2px;">✕</button>'
+    ].join('');
+    linkSelectedBar.querySelector('#w-link-clear').onclick = function() {
+      _writeLinkedPost = null;
+      renderSelectedLinkBar();
+    };
+  }
+  renderSelectedLinkBar();
+
+  var _linkCache = null;
+  var _linkRelPick = 'inspired_by';
+  linkConnectBtn.onclick = async function() {
+    var open = linkRefBox.style.display === 'none';
+    linkRefBox.style.display = open ? 'flex' : 'none';
+    linkConnectBtn.style.borderColor = open ? '#0ea5e9' : 'var(--border)';
+    linkConnectBtn.style.color = open ? '#0ea5e9' : 'var(--text-muted)';
+    if (!open) return;
+    if (!_linkCache) {
+      linkRefBox.innerHTML = '<div style="font-size:11px;color:var(--text-dim);">link mark 불러오는 중…</div>';
+      var now60m = Date.now() - 60000;
+      var res = await SB.from('posts').select('id,nick,txt,at').or('del.is.null,del.gt.' + now60m).order('at', { ascending: false }).limit(80);
+      _linkCache = (res.data || []).filter(function(p) { return !!extractUrl(p.txt); });
+    }
+    function renderLinkPicker(q) {
+      var kw = (q || '').trim().toLowerCase();
+      var relChips = Object.keys(ONTO_RELS).map(function(k) {
+        var r = ONTO_RELS[k];
+        var on = _linkRelPick === k;
+        return '<button type="button" data-rel="' + k + '" style="padding:3px 9px;border-radius:999px;border:1px solid ' + (on ? r.color : 'var(--border)') + ';background:' + (on ? r.color + '1a' : 'transparent') + ';color:' + (on ? r.color : 'var(--text-muted)') + ';font:600 10.5px \'JetBrains Mono\',monospace;cursor:pointer;">' + r.label + '</button>';
+      }).join('');
+      var filtered = _linkCache.filter(function(p) {
+        return !kw || (p.txt || '').toLowerCase().includes(kw) || (p.nick || '').toLowerCase().includes(kw);
+      }).slice(0, 8);
+      var rows = !filtered.length
+        ? '<div style="font-size:11px;color:var(--text-dim);padding:4px 0;">연결할 link mark가 없어요.</div>'
+        : filtered.map(function(p) {
+            var u = extractUrl(p.txt) || '';
+            var dom = u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
+            var snippet = stripLinkRefs(p.txt).replace(/https?:\/\/[^\s]+/g, '').replace(/#[가-힣a-zA-Z0-9_]+/g, '').trim();
+            var lbl = (dom + (snippet ? ' · ' + snippet : '')).replace(/[|\[\]#]/g, ' ').trim().slice(0, 34);
+            return '<div data-pick="' + esc(p.id) + '" data-lbl="' + esc(lbl) + '" style="padding:6px 8px;border-radius:8px;background:var(--paper);border:1px solid var(--border);cursor:pointer;display:flex;align-items:center;gap:6px;">'
+              + '<span style="font:600 10.5px \'JetBrains Mono\',monospace;color:#0ea5e9;flex-shrink:0;">' + esc(dom) + '</span>'
+              + '<span style="font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">' + esc(snippet || u) + '</span>'
+              + '</div>';
+          }).join('');
+      linkRefBox.innerHTML = [
+        '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;"><span style="font:600 10px \'JetBrains Mono\',monospace;color:var(--text-dim);">관계:</span>' + relChips + '</div>',
+        '<input id="w-link-q" type="text" value="' + esc(q || '') + '" placeholder="연결할 link mark 검색…" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--paper);color:var(--text);font-size:11.5px;outline:none;">',
+        '<div style="display:flex;flex-direction:column;gap:4px;max-height:180px;overflow-y:auto;">' + rows + '</div>'
+      ].join('');
+      linkRefBox.querySelectorAll('[data-rel]').forEach(function(b) {
+        b.onclick = function() { _linkRelPick = b.getAttribute('data-rel'); renderLinkPicker(linkRefBox.querySelector('#w-link-q').value); };
+      });
+      var qInp = linkRefBox.querySelector('#w-link-q');
+      qInp.oninput = function() { renderLinkPicker(this.value); };
+      linkRefBox.querySelectorAll('[data-pick]').forEach(function(el) {
+        el.onclick = function() {
+          _writeLinkedPost = { id: el.getAttribute('data-pick'), relType: _linkRelPick, label: el.getAttribute('data-lbl') };
+          renderSelectedLinkBar();
+          linkRefBox.style.display = 'none';
+          linkConnectBtn.style.borderColor = 'var(--border)';
+          linkConnectBtn.style.color = 'var(--text-muted)';
+        };
+      });
+    }
+    renderLinkPicker('');
+  };
 
   // ── nickBar ───────────────────────────────────────────────────────
   var nickBar = document.createElement('div');
@@ -4021,6 +4142,8 @@ async function graphPage(me) {
         '<button type="button" id="g-search-btn" class="graph-pill-btn" data-tip="노드/태그 검색" aria-label="노드/태그 검색"><i class="ti ti-search" style="font-size:13px;"></i></button>',
         '<input id="g-search" class="graph-search-inp" type="text" placeholder="노드/태그 검색…">',
       '</div>',
+      '<button type="button" id="g-toggle-links" class="graph-pill-btn on" data-tip="링크(Link) 표시" aria-label="링크(Link) 표시"><i class="ti ti-link" style="font-size:13px;"></i></button>',
+      '<button type="button" id="g-toggle-msgs" class="graph-pill-btn on" data-tip="메시지(Message) 표시" aria-label="메시지(Message) 표시"><i class="ti ti-message" style="font-size:13px;"></i></button>',
       '<button type="button" id="g-toggle-keywords" class="graph-pill-btn on" data-tip="속성(키워드) 표시" aria-label="속성(키워드) 표시"><i class="ti ti-key" style="font-size:13px;"></i></button>',
       '<button type="button" id="g-toggle-tags" class="graph-pill-btn on" data-tip="범주(#태그) 표시" aria-label="범주(#태그) 표시"><i class="ti ti-hash" style="font-size:13px;"></i></button>',
       '<button type="button" id="g-reset" class="graph-pill-btn" data-tip="중앙 맞춤" aria-label="중앙 맞춤"><i class="ti ti-focus-2" style="font-size:13px;"></i></button>',
@@ -4085,10 +4208,12 @@ async function graphPage(me) {
   var legend = document.createElement('div');
   legend.className = 'graph-legend';
   legend.innerHTML = [
-    '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:50%;background:var(--text);display:inline-block;"></span><b style="color:var(--text);">개체</b> 사용자</span>',
+    '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:50%;background:var(--text);display:inline-block;"></span><b style="color:var(--text);">사용자</b></span>',
+    '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:3px;border:1.5px solid #0ea5e9;background:rgba(14,165,233,.16);display:inline-block;box-sizing:border-box;"></span><b style="color:#0ea5e9;">링크</b></span>',
+    '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:3px;border:1.5px solid #10b981;background:rgba(16,185,129,.16);display:inline-block;box-sizing:border-box;"></span><b style="color:#10b981;">메시지</b></span>',
     '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:50%;border:2px solid var(--accent);background:var(--paper);display:inline-block;box-sizing:border-box;"></span><b style="color:var(--accent);">범주</b> #태그</span>',
     '<span class="graph-legend-item"><span style="width:8px;height:8px;transform:rotate(45deg);border:1.5px solid #d97706;background:rgba(217,119,6,.16);display:inline-block;"></span><b style="color:#d97706;">속성</b> 키워드</span>',
-    '<span class="graph-legend-item"><b style="color:var(--text);">관계</b> <span style="color:var(--accent);">교류</span>·<span style="color:#0284c7;">공통범주</span>·<span style="color:#d97706;">유사속성</span></span>'
+    '<span class="graph-legend-item"><b style="color:var(--text);">관계(실선)</b> <span style="color:var(--accent);">교류</span>·<span style="color:#0284c7;">공통범주</span>·<span style="color:#d97706;">유사속성</span>·<span style="color:#8b5cf6;">소속범주</span>·<span style="color:#db2777;">보유속성</span>·<span style="color:#e11d48;">인용/반응</span>·<span style="color:#14b8a6;">맥락/주제</span>·<span style="color:#0ea5e9;">동일출처</span></span>'
   ].join('');
   wrap.appendChild(legend);
 
@@ -4492,20 +4617,230 @@ async function graphPage(me) {
     });
   });
 
+  // ── Message ↔ Link 온톨로지 노드 & 엣지 구성 ──────────────────────
+  var topKwSet = {};
+  kwCandidates.slice(0, 30).forEach(function(item) { topKwSet[item.kw] = 1; });
+
+  var linkCands = [], msgCands = [];
+  allPosts.forEach(function(p) {
+    var u = extractUrl(p.txt);
+    var refs = extractLinkRefs(p.txt);
+    var score = ((p.tags && p.tags.length) ? p.tags.length * 2 : 0) + refs.length * 4;
+    if (u) linkCands.push({ post: p, url: u, score: score });
+    else msgCands.push({ post: p, refs: refs, score: score });
+  });
+
+  // 명시적 참조 대상 link는 반드시 포함
+  var mustLinkIds = {};
+  msgCands.forEach(function(m) {
+    m.refs.forEach(function(r) { mustLinkIds[r.postId] = 1; });
+  });
+  linkCands.sort(function(a, b) {
+    var ma = mustLinkIds[a.post.id] ? 100 : 0, mb = mustLinkIds[b.post.id] ? 100 : 0;
+    return (mb + b.score) - (ma + a.score) || (b.post.at - a.post.at);
+  });
+  msgCands.sort(function(a, b) {
+    return b.score - a.score || (b.post.at - a.post.at);
+  });
+
+  var ontoLinks = linkCands.slice(0, 35);
+  var ontoMsgs = msgCands.slice(0, 35);
+  var postTokenMap = {};
+  function postTokens(p) {
+    if (!postTokenMap[p.id]) postTokenMap[p.id] = tokenize(stripLinkRefs(p.txt), 1);
+    return postTokenMap[p.id];
+  }
+
+  ontoLinks.forEach(function(item, idx) {
+    var p = item.post;
+    var dom = item.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
+    var cleanBody = stripLinkRefs(p.txt).replace(/https?:\/\/[^\s]+/g, '').replace(/#[가-힣a-zA-Z0-9_]+/g, '').trim();
+    var lbl = dom + (cleanBody ? ' · ' + cleanBody.slice(0, 12) : '');
+    if (lbl.length > 22) lbl = lbl.slice(0, 21) + '…';
+    var ang = (idx / Math.max(1, ontoLinks.length)) * Math.PI * 2 + 0.15;
+    addNode({
+      id: 'p:' + p.id,
+      kind: 'link',
+      post: p,
+      url: item.url,
+      domain: dom,
+      label: lbl,
+      x: Math.cos(ang) * 235,
+      y: Math.sin(ang) * 235,
+      vx: 0, vy: 0,
+      r: 10.5
+    });
+    if (nodeMap['u:' + p.uid]) {
+      addEdge({ kind: 'post-author', relType: 'authored', relLabel: '작성', source: 'u:' + p.uid, target: 'p:' + p.id, weight: 1.2 });
+    }
+    (p.tags || []).forEach(function(t) {
+      if (nodeMap['t:' + t]) addEdge({ kind: 'post-tag', relType: 'belongs_to', relLabel: '소속 범주', source: 'p:' + p.id, target: 't:' + t, weight: 1.1 });
+    });
+    var pToks = postTokens(p);
+    Object.keys(pToks).forEach(function(k) {
+      if (topKwSet[k] && nodeMap['kw:' + k]) {
+        addEdge({ kind: 'post-kw', relType: 'has_attr', relLabel: '보유 속성', source: 'p:' + p.id, target: 'kw:' + k, weight: 1.0 });
+      }
+    });
+  });
+
+  ontoMsgs.forEach(function(item, idx) {
+    var p = item.post;
+    var cleanBody = stripLinkRefs(p.txt).replace(/#[가-힣a-zA-Z0-9_]+/g, '').trim();
+    var lbl = cleanBody.slice(0, 16) + (cleanBody.length > 16 ? '…' : '');
+    if (!lbl) lbl = 'message';
+    var ang = (idx / Math.max(1, ontoMsgs.length)) * Math.PI * 2 + 0.45;
+    addNode({
+      id: 'p:' + p.id,
+      kind: 'msg',
+      post: p,
+      refs: item.refs,
+      label: lbl,
+      x: Math.cos(ang) * 165,
+      y: Math.sin(ang) * 165,
+      vx: 0, vy: 0,
+      r: 9.5
+    });
+    if (nodeMap['u:' + p.uid]) {
+      addEdge({ kind: 'post-author', relType: 'authored', relLabel: '작성', source: 'u:' + p.uid, target: 'p:' + p.id, weight: 1.2 });
+    }
+    (p.tags || []).forEach(function(t) {
+      if (nodeMap['t:' + t]) addEdge({ kind: 'post-tag', relType: 'belongs_to', relLabel: '소속 범주', source: 'p:' + p.id, target: 't:' + t, weight: 1.1 });
+    });
+    var pToks = postTokens(p);
+    Object.keys(pToks).forEach(function(k) {
+      if (topKwSet[k] && nodeMap['kw:' + k]) {
+        addEdge({ kind: 'post-kw', relType: 'has_attr', relLabel: '보유 속성', source: 'p:' + p.id, target: 'kw:' + k, weight: 1.0 });
+      }
+    });
+  });
+
+  // 1) 명시적 Message → Link 연결 ([[link:...]])
+  var msgLinkPair = {};
+  ontoMsgs.forEach(function(item) {
+    var mId = 'p:' + item.post.id;
+    item.refs.forEach(function(ref) {
+      var lId = 'p:' + ref.postId;
+      if (!nodeMap[lId]) return;
+      var rMeta = ONTO_RELS[ref.relType] || ONTO_RELS.references;
+      msgLinkPair[mId + '|' + lId] = 1;
+      addEdge({
+        kind: 'msg-link',
+        relType: ref.relType,
+        relLabel: rMeta.label,
+        relColor: rMeta.color,
+        source: mId,
+        target: lId,
+        weight: 3.2
+      });
+    });
+  });
+
+  // 2) Link에 달린 댓글 반응 (User → Link)
+  var cmtLinkSeen = {};
+  allCmts.forEach(function(c) {
+    var lNode = nodeMap['p:' + c.post_id];
+    if (!lNode || lNode.kind !== 'link' || !nodeMap['u:' + c.uid]) return;
+    var k = c.uid + '|' + c.post_id;
+    if (cmtLinkSeen[k]) return;
+    cmtLinkSeen[k] = 1;
+    addEdge({
+      kind: 'user-link',
+      relType: 'commented_on',
+      relLabel: '댓글 반응',
+      source: 'u:' + c.uid,
+      target: 'p:' + c.post_id,
+      weight: 2.0
+    });
+  });
+
+  // 3) 맥락(동일 작성자+태그+72h) 및 주제 유사도 기반 Message ↔ Link 연결
+  var CTX_WINDOW_MS = 72 * 3600 * 1000;
+  ontoMsgs.forEach(function(mItem) {
+    var mp = mItem.post;
+    var mTags = {};
+    (mp.tags || []).forEach(function(t) { mTags[t] = 1; });
+    var mToks = postTokens(mp);
+    var mNorm = Math.sqrt(Object.keys(mToks).reduce(function(s, k) { return s + mToks[k] * mToks[k]; }, 0));
+
+    ontoLinks.forEach(function(lItem) {
+      var lp = lItem.post;
+      var pairKey = 'p:' + mp.id + '|p:' + lp.id;
+      if (msgLinkPair[pairKey]) return;
+
+      var sharedT = (lp.tags || []).filter(function(t) { return !!mTags[t]; });
+      var sameAuthorCtx = mp.uid === lp.uid && sharedT.length > 0 && Math.abs((mp.at || 0) - (lp.at || 0)) <= CTX_WINDOW_MS;
+      if (sameAuthorCtx) {
+        msgLinkPair[pairKey] = 1;
+        addEdge({
+          kind: 'msg-link',
+          relType: 'related_context',
+          relLabel: '맥락 연결',
+          source: 'p:' + mp.id,
+          target: 'p:' + lp.id,
+          weight: 2.2
+        });
+        return;
+      }
+
+      if (mNorm > 0) {
+        var lToks = postTokens(lp);
+        var lNorm = Math.sqrt(Object.keys(lToks).reduce(function(s, k) { return s + lToks[k] * lToks[k]; }, 0));
+        if (lNorm > 0) {
+          var dot = 0;
+          Object.keys(mToks).forEach(function(k) { if (lToks[k]) dot += mToks[k] * lToks[k]; });
+          var sim = dot / (mNorm * lNorm);
+          if ((sharedT.length > 0 && sim >= 0.12) || sim >= 0.24) {
+            msgLinkPair[pairKey] = 1;
+            addEdge({
+              kind: 'msg-link',
+              relType: 'similar_topic',
+              relLabel: '주제 유사',
+              source: 'p:' + mp.id,
+              target: 'p:' + lp.id,
+              weight: 1.6 + sim * 2
+            });
+          }
+        }
+      }
+    });
+  });
+
+  // 4) 동일 출처(도메인) Link ↔ Link 연결
+  for (var li = 0; li < ontoLinks.length; li++) {
+    for (var lj = li + 1; lj < ontoLinks.length; lj++) {
+      var n1 = nodeMap['p:' + ontoLinks[li].post.id];
+      var n2 = nodeMap['p:' + ontoLinks[lj].post.id];
+      if (n1 && n2 && n1.domain && n1.domain === n2.domain) {
+        addEdge({
+          kind: 'link-link',
+          relType: 'same_domain',
+          relLabel: '동일 출처',
+          source: n1.id,
+          target: n2.id,
+          weight: 1.4
+        });
+      }
+    }
+  }
+
   var showTags = true;
   var showKeywords = true;
+  var showLinks = true;
+  var showMsgs = true;
   function isNodeVisible(n) {
     if (n.kind === 'tag') return showTags;
     if (n.kind === 'kw') return showKeywords && !mutedKws[n.kw];
+    if (n.kind === 'link') return showLinks;
+    if (n.kind === 'msg') return showMsgs;
     return true;
   }
   function isEdgeVisible(e) {
-    if (e.kind === 'user-tag') return showTags;
-    if (e.kind === 'user-kw') {
-      var kwNode = nodeMap[e.target];
-      return showKeywords && !(kwNode && mutedKws[kwNode.kw]);
+    var sn = nodeMap[e.source], tn = nodeMap[e.target];
+    if (!sn || !tn || !isNodeVisible(sn) || !isNodeVisible(tn)) return false;
+    if (showKeywords && !showTags && !showLinks && !showMsgs) {
+      return e.kind === 'user-user' && (e.sim >= 0.08 || (e.sharedKeywords && e.sharedKeywords.length > 0) || e.cmtCount > 0 || e.replyCount > 0);
     }
-    if (showKeywords && !showTags) return e.kind === 'user-user' && (e.sim >= 0.08 || (e.sharedKeywords && e.sharedKeywords.length > 0) || e.cmtCount > 0 || e.replyCount > 0);
     return true;
   }
 
@@ -4513,7 +4848,11 @@ async function graphPage(me) {
   function updateStats() {
     var visNodes = nodes.filter(isNodeVisible).length;
     var visEdges = edges.filter(isEdgeVisible).length;
-    var modeLabel = (showTags && showKeywords) ? '태그+키워드 · ' : (showKeywords ? '키워드 · ' : '');
+    var parts = [];
+    if (showLinks && showMsgs) parts.push('온톨로지');
+    if (showTags) parts.push('태그');
+    if (showKeywords) parts.push('키워드');
+    var modeLabel = parts.length ? parts.join('+') + ' · ' : '';
     statsEl.textContent = modeLabel + visNodes + ' nodes · ' + visEdges + ' links';
   }
 
@@ -4569,6 +4908,50 @@ async function graphPage(me) {
   function showInspector(node) {
     if (!node) { inspector.style.display = 'none'; return; }
     inspector.style.display = 'block';
+    if (node.kind === 'link' || node.kind === 'msg') {
+      var isLnk = node.kind === 'link';
+      var p = node.post;
+      var author = userInfo[p.uid];
+      var cColor = isLnk ? '#0ea5e9' : '#10b981';
+      var cBg = isLnk ? 'rgba(14,165,233,.12)' : 'rgba(16,185,129,.12)';
+      var relEdges = edges.filter(function(e) {
+        return isEdgeVisible(e) && (e.source === node.id || e.target === node.id) && e.relType !== 'authored';
+      });
+      var relHtml = !relEdges.length
+        ? '<div style="font-size:11px;color:var(--text-dim);">연결된 온톨로지 노드가 아직 없어요.</div>'
+        : relEdges.slice(0, 8).map(function(e) {
+            var oid = e.source === node.id ? e.target : e.source;
+            var oNode = nodeMap[oid];
+            var rCol = e.relColor || (e.relType === 'belongs_to' ? '#8b5cf6' : (e.relType === 'has_attr' ? '#db2777' : (e.relType === 'same_domain' ? '#0ea5e9' : (e.relType === 'related_context' || e.relType === 'similar_topic' ? '#14b8a6' : '#e11d48'))));
+            return '<div data-jump="' + esc(oid) + '" style="padding:6px 8px;border-radius:9px;background:var(--bg-surface);cursor:pointer;margin-bottom:4px;display:flex;align-items:center;justify-content:space-between;gap:6px;">'
+              + '<span style="font:500 11px \'JetBrains Mono\',monospace;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(oNode ? oNode.label : oid) + '</span>'
+              + '<span style="font:600 9.5px \'JetBrains Mono\',monospace;color:' + rCol + ';flex-shrink:0;">[' + esc(e.relLabel || e.relType) + ']</span>'
+              + '</div>';
+          }).join('');
+      var bodyText = stripLinkRefs(p.txt).replace(/https?:\/\/[^\s]+/g, '').trim();
+      inspector.innerHTML = [
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">',
+          '<span class="graph-onto-badge" style="color:' + cColor + ';background:' + cBg + ';">' + (isLnk ? '링크 · Link' : '메시지 · Message') + '</span>',
+          '<button type="button" id="gi-close" class="btn-ghost" style="font-size:14px;">✕</button>',
+        '</div>',
+        '<div style="font:700 13px \'JetBrains Mono\',monospace;color:' + cColor + ';margin-bottom:4px;word-break:break-all;">' + esc(isLnk ? node.domain : node.label) + '</div>',
+        author ? '<div data-jump="u:' + esc(p.uid) + '" style="font-size:11px;color:var(--text-muted);margin-bottom:6px;cursor:pointer;">작성: <b style="color:var(--text);">' + esc(author.nick) + '</b> · ' + relTime(p.at) + '</div>' : '',
+        bodyText ? '<div style="font-size:11.5px;color:var(--text);line-height:1.5;margin-bottom:8px;max-height:84px;overflow-y:auto;">' + esc(bodyText.slice(0, 180)) + (bodyText.length > 180 ? '…' : '') + '</div>' : '',
+        isLnk && node.url ? '<a href="' + esc(node.url) + '" target="_blank" rel="noopener noreferrer" style="display:block;font:500 10.5px \'JetBrains Mono\',monospace;color:#0ea5e9;margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">↗ ' + esc(node.url) + '</a>' : '',
+        '<div style="font:600 9.5px \'JetBrains Mono\',monospace;color:var(--text-dim);margin:6px 0;letter-spacing:.06em;">온톨로지 연결 (' + relEdges.length + ')</div>',
+        relHtml,
+        '<button type="button" id="gi-post" style="width:100%;margin-top:6px;padding:7px;border-radius:10px;border:1px solid ' + cColor + ';background:' + cBg + ';color:' + cColor + ';font:600 11px \'JetBrains Mono\',monospace;cursor:pointer;">원본 mark 보기 →</button>'
+      ].join('');
+      inspector.querySelector('#gi-close').onclick = function() { selectedNode = null; showInspector(null); };
+      inspector.querySelector('#gi-post').onclick = function() { R.go('/post/' + p.id); };
+      inspector.querySelectorAll('[data-jump]').forEach(function(el) {
+        el.onclick = function() {
+          var target = nodeMap[el.getAttribute('data-jump')];
+          if (target) { selectedNode = target; showInspector(target); }
+        };
+      });
+      return;
+    }
     if (node.kind === 'tag' || node.kind === 'kw') {
       var isKw = node.kind === 'kw';
       var uIds = Object.keys(node.users || {});
@@ -4773,11 +5156,25 @@ async function graphPage(me) {
 
     var cAttr = '#d97706';
     var cCatRel = '#0284c7';
-    function getEdgeColor(e, isRel) {
+    var cBelongs = '#8b5cf6';
+    var cHasAttr = '#db2777';
+    var cOntoRef = '#e11d48';
+    var cOntoCtx = '#14b8a6';
+    var cLinkDom = '#0ea5e9';
+    var cMsgNode = '#10b981';
+    var cAuthored = '#64748b';
+    function getEdgeColor(e) {
+      if (e.relColor) return e.relColor;
       if (e.relType === 'interacts') return cAccent;
       if (e.relType === 'same_category') return cCatRel;
-      if (e.relType === 'similar_attr' || e.relType === 'has_attr') return cAttr;
-      return (focus && isRel) ? cAccent : cMuted;
+      if (e.relType === 'similar_attr') return cAttr;
+      if (e.relType === 'belongs_to') return cBelongs;
+      if (e.relType === 'has_attr') return cHasAttr;
+      if (e.relType === 'authored') return cAuthored;
+      if (e.relType === 'commented_on' || e.relType === 'references' || e.relType === 'inspired_by' || e.relType === 'summarizes' || e.relType === 'evidence' || e.relType === 'critiques') return cOntoRef;
+      if (e.relType === 'related_context' || e.relType === 'similar_topic') return cOntoCtx;
+      if (e.relType === 'same_domain') return cLinkDom;
+      return cMuted;
     }
 
     ctx.save();
@@ -4795,17 +5192,15 @@ async function graphPage(me) {
       var isRel = !focus || e.source === focus.id || e.target === focus.id;
       if (q && !(s.label.toLowerCase().includes(q) || t.label.toLowerCase().includes(q))) isRel = false;
 
-      var edgeColor = getEdgeColor(e, isRel);
+      var edgeColor = getEdgeColor(e);
       var ewDraw = (showKeywords && !showTags) ? Math.min(6, (e.sim || 0) * 10) : e.weight;
       var lw = ((e.kind === 'user-user' ? (1.1 + ewDraw * 0.45) : 0.9) * gSettings.linkWidth) / cam.z;
 
       ctx.save();
-      ctx.globalAlpha = isRel ? (e.kind === 'user-user' ? 0.68 : 0.36) : 0.07;
+      ctx.globalAlpha = isRel ? (e.kind === 'user-user' ? 0.68 : 0.42) : 0.07;
       ctx.strokeStyle = edgeColor;
       ctx.lineWidth = lw;
-      if (e.kind === 'user-tag' || e.kind === 'user-kw' || e.relType === 'similar_attr') {
-        ctx.setLineDash(e.relType === 'similar_attr' ? [5 / cam.z, 3 / cam.z] : [3 / cam.z, 3 / cam.z]);
-      }
+      ctx.setLineDash([]);
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
       ctx.lineTo(t.x, t.y);
@@ -4847,7 +5242,23 @@ async function graphPage(me) {
       ctx.save();
       ctx.globalAlpha = alphaNode;
 
-      if (n.kind === 'tag' || n.kind === 'kw') {
+      if (n.kind === 'link' || n.kind === 'msg') {
+        var isLnk = n.kind === 'link';
+        var nodeCol = isLnk ? cLinkDom : cMsgNode;
+        var rad = isLnk ? 3 / cam.z : nr * 0.65;
+        ctx.beginPath();
+        ctx.roundRect(n.x - nr, n.y - nr, nr * 2, nr * 2, rad);
+        ctx.fillStyle = (n === hoverNode || n === selectedNode) ? nodeCol : (isLnk ? 'rgba(14,165,233,0.16)' : 'rgba(16,185,129,0.16)');
+        ctx.fill();
+        ctx.lineWidth = 1.6 / cam.z;
+        ctx.strokeStyle = nodeCol;
+        ctx.stroke();
+        ctx.fillStyle = (n === hoverNode || n === selectedNode) ? '#ffffff' : nodeCol;
+        ctx.font = '700 ' + Math.max(7, Math.round(nr * 0.9)) + 'px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(isLnk ? 'L' : 'M', n.x, n.y + 0.5);
+      } else if (n.kind === 'tag' || n.kind === 'kw') {
         ctx.beginPath();
         if (n.kind === 'kw') {
           // 속성(키워드) 노드 — 다이아몬드형
@@ -4949,7 +5360,7 @@ async function graphPage(me) {
       ctx.lineJoin = 'round';
       ctx.strokeStyle = cBg;
       ctx.strokeText(n.label, lx, ly);
-      ctx.fillStyle = n.kind === 'kw' ? cAttr : (n.kind === 'tag' ? cAccent : cText);
+      ctx.fillStyle = n.kind === 'kw' ? cAttr : (n.kind === 'tag' ? cAccent : (n.kind === 'link' ? cLinkDom : (n.kind === 'msg' ? cMsgNode : cText)));
       ctx.fillText(n.label, lx, ly);
       ctx.restore();
     }
@@ -5077,6 +5488,8 @@ async function graphPage(me) {
   var searchInp = hudTop.querySelector('#g-search');
   var kwBtn = hudTop.querySelector('#g-toggle-keywords');
   var tagBtn = hudTop.querySelector('#g-toggle-tags');
+  var linkBtn = hudTop.querySelector('#g-toggle-links');
+  var msgBtn = hudTop.querySelector('#g-toggle-msgs');
 
   searchBtn.onclick = function() {
     var open = !searchWrap.classList.contains('open');
@@ -5127,6 +5540,26 @@ async function graphPage(me) {
     }
     updateStats();
     alpha = Math.max(alpha, 0.4);
+  };
+  linkBtn.onclick = function() {
+    showLinks = !showLinks;
+    linkBtn.classList.toggle('on', showLinks);
+    if (selectedNode && !isNodeVisible(selectedNode)) {
+      selectedNode = null;
+      showInspector(null);
+    }
+    updateStats();
+    alpha = Math.max(alpha, 0.45);
+  };
+  msgBtn.onclick = function() {
+    showMsgs = !showMsgs;
+    msgBtn.classList.toggle('on', showMsgs);
+    if (selectedNode && !isNodeVisible(selectedNode)) {
+      selectedNode = null;
+      showInspector(null);
+    }
+    updateStats();
+    alpha = Math.max(alpha, 0.45);
   };
   hudTop.querySelector('#g-reset').onclick = function() {
     cam = { x: 0, y: 0, z: 1 };
