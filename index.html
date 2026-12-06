@@ -566,10 +566,15 @@
       box-shadow: 0 4px 16px rgba(0,0,0,.08);
     }
     .graph-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       background: none;
       border: 1px solid transparent;
       border-radius: 999px;
-      padding: 4px 10px;
+      width: 28px;
+      height: 28px;
+      padding: 0;
       font: 500 11px 'JetBrains Mono', monospace;
       color: var(--text-muted);
       cursor: pointer;
@@ -577,13 +582,30 @@
     }
     .graph-pill-btn:hover { color: var(--text); background: var(--bg-surface); }
     .graph-pill-btn.on { color: var(--accent); background: rgba(0,117,74,.10); border-color: rgba(0,117,74,.28); }
+    .graph-search-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 0;
+    }
+    .graph-search-wrap.open {
+      gap: 4px;
+    }
     .graph-search-inp {
       background: none;
       border: none;
       outline: none;
-      width: 120px;
+      width: 0;
+      padding: 0;
+      opacity: 0;
+      pointer-events: none;
       font: 400 11.5px 'JetBrains Mono', monospace;
       color: var(--text);
+      transition: width .18s ease, opacity .15s ease;
+    }
+    .graph-search-wrap.open .graph-search-inp {
+      width: 120px;
+      opacity: 1;
+      pointer-events: auto;
     }
     .graph-search-inp::placeholder { color: var(--text-dim); }
     .graph-inspector {
@@ -3930,11 +3952,14 @@ async function graphPage(me) {
       '<span id="g-stats" style="font:400 10.5px \'JetBrains Mono\',monospace;color:var(--text-dim);margin-left:4px;">분석 중…</span>',
     '</div>',
     '<div class="graph-hud-group">',
-      '<i class="ti ti-search" style="font-size:12px;color:var(--text-dim);"></i>',
-      '<input id="g-search" class="graph-search-inp" type="text" placeholder="노드/태그 검색…">',
-      '<button type="button" id="g-toggle-tags" class="graph-pill-btn on">#tags</button>',
-      '<button type="button" id="g-reset" class="graph-pill-btn" title="중앙 맞춤">fit</button>',
-      '<button type="button" id="g-settings-btn" class="graph-pill-btn" title="그래프 설정"><i class="ti ti-adjustments-horizontal" style="font-size:13px;"></i></button>',
+      '<div class="graph-search-wrap" id="g-search-wrap">',
+        '<button type="button" id="g-search-btn" class="graph-pill-btn" title="노드/태그 검색" aria-label="노드/태그 검색"><i class="ti ti-search" style="font-size:13px;"></i></button>',
+        '<input id="g-search" class="graph-search-inp" type="text" placeholder="노드/태그 검색…">',
+      '</div>',
+      '<button type="button" id="g-toggle-keywords" class="graph-pill-btn" title="본문 키워드 중심 연결" aria-label="본문 키워드 중심 연결"><i class="ti ti-key" style="font-size:13px;"></i></button>',
+      '<button type="button" id="g-toggle-tags" class="graph-pill-btn on" title="태그 연결 표시" aria-label="태그 연결 표시"><i class="ti ti-hash" style="font-size:13px;"></i></button>',
+      '<button type="button" id="g-reset" class="graph-pill-btn" title="중앙 맞춤" aria-label="중앙 맞춤"><i class="ti ti-focus-2" style="font-size:13px;"></i></button>',
+      '<button type="button" id="g-settings-btn" class="graph-pill-btn" title="그래프 설정" aria-label="그래프 설정"><i class="ti ti-adjustments-horizontal" style="font-size:13px;"></i></button>',
     '</div>'
   ].join('');
   wrap.appendChild(hudTop);
@@ -4255,15 +4280,26 @@ async function graphPage(me) {
     }
   });
 
+  var showTags = true;
+  var keywordFocus = false;
+  function isNodeVisible(n) {
+    if (n.kind === 'tag') return showTags && !keywordFocus;
+    return true;
+  }
+  function isEdgeVisible(e) {
+    if (e.kind === 'user-tag') return showTags && !keywordFocus;
+    if (keywordFocus) return e.kind === 'user-user' && (e.sim >= 0.08 || (e.sharedKeywords && e.sharedKeywords.length > 0));
+    return true;
+  }
+
   var statsEl = hudTop.querySelector('#g-stats');
-  function updateStats(showTags) {
-    var visNodes = showTags ? nodes.length : allUids.length;
-    var visEdges = showTags ? edges.length : edges.filter(function(e) { return e.kind === 'user-user'; }).length;
-    statsEl.textContent = visNodes + ' nodes · ' + visEdges + ' links';
+  function updateStats() {
+    var visNodes = nodes.filter(isNodeVisible).length;
+    var visEdges = edges.filter(isEdgeVisible).length;
+    statsEl.textContent = (keywordFocus ? '키워드 · ' : '') + visNodes + ' nodes · ' + visEdges + ' links';
   }
 
   // 4) Force-Directed 물리 시뮬레이션 & Canvas 렌더링
-  var showTags = true;
   var searchQ = '';
   var cam = { x: 0, y: 0, z: 1 };
   var hoverNode = null;
@@ -4275,7 +4311,7 @@ async function graphPage(me) {
   var alpha = 1;
   var rafId = 0;
 
-  updateStats(showTags);
+  updateStats();
 
   function cssVar(name, fb) {
     return getComputedStyle(document.body).getPropertyValue(name).trim() || fb;
@@ -4304,7 +4340,7 @@ async function graphPage(me) {
     var w = screenToWorld(sx, sy);
     for (var i = nodes.length - 1; i >= 0; i--) {
       var n = nodes[i];
-      if (!showTags && n.kind === 'tag') continue;
+      if (!isNodeVisible(n)) continue;
       var dx = w.x - n.x, dy = w.y - n.y;
       var hitR = n.r * gSettings.nodeScale + 6 / cam.z;
       if (dx * dx + dy * dy <= hitR * hitR) return n;
@@ -4386,8 +4422,8 @@ async function graphPage(me) {
   }
 
   function stepPhysics() {
-    var activeNodes = showTags ? nodes : nodes.filter(function(n) { return n.kind === 'user'; });
-    var activeEdges = showTags ? edges : edges.filter(function(e) { return e.kind === 'user-user'; });
+    var activeNodes = nodes.filter(isNodeVisible);
+    var activeEdges = edges.filter(isEdgeVisible);
 
     // 중심 중력
     for (var i = 0; i < activeNodes.length; i++) {
@@ -4420,7 +4456,8 @@ async function graphPage(me) {
       if (!s || !t) continue;
       var dx = t.x - s.x, dy = t.y - s.y;
       var dist = Math.sqrt(dx * dx + dy * dy) || 1;
-      var rest = (e.kind === 'user-tag' ? 88 : Math.max(75, 165 - e.weight * 14)) * gSettings.linkDist;
+      var ew = keywordFocus ? Math.min(6, (e.sim || 0) * 10) : e.weight;
+      var rest = (e.kind === 'user-tag' ? 88 : Math.max(75, 165 - ew * 14)) * gSettings.linkDist;
       var f = (dist - rest) * (e.kind === 'user-tag' ? 0.025 : 0.032) * alpha;
       var fx = (dx / dist) * f;
       var fy = (dy / dist) * f;
@@ -4485,7 +4522,7 @@ async function graphPage(me) {
     // 엣지 그리기
     for (var i = 0; i < edges.length; i++) {
       var e = edges[i];
-      if (!showTags && e.kind === 'user-tag') continue;
+      if (!isEdgeVisible(e)) continue;
       var s = nodeMap[e.source], t = nodeMap[e.target];
       if (!s || !t) continue;
 
@@ -4493,7 +4530,8 @@ async function graphPage(me) {
       if (q && !(s.label.toLowerCase().includes(q) || t.label.toLowerCase().includes(q))) isRel = false;
 
       var edgeColor = (focus && isRel) || e.kind === 'user-user' ? cAccent : cMuted;
-      var lw = ((e.kind === 'user-user' ? (1.1 + e.weight * 0.45) : 0.9) * gSettings.linkWidth) / cam.z;
+      var ewDraw = keywordFocus ? Math.min(6, (e.sim || 0) * 10) : e.weight;
+      var lw = ((e.kind === 'user-user' ? (1.1 + ewDraw * 0.45) : 0.9) * gSettings.linkWidth) / cam.z;
 
       ctx.save();
       ctx.globalAlpha = isRel ? (e.kind === 'user-user' ? 0.65 : 0.35) : 0.08;
@@ -4527,7 +4565,7 @@ async function graphPage(me) {
     var labelCandidates = [];
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
-      if (!showTags && n.kind === 'tag') continue;
+      if (!isNodeVisible(n)) continue;
 
       var nr = n.r * gSettings.nodeScale;
       var isMatch = !q || n.label.toLowerCase().includes(q);
@@ -4714,17 +4752,67 @@ async function graphPage(me) {
     cam.z = nextZ;
   }, { passive: false });
 
-  hudTop.querySelector('#g-search').oninput = function(e) {
+  var searchWrap = hudTop.querySelector('#g-search-wrap');
+  var searchBtn = hudTop.querySelector('#g-search-btn');
+  var searchInp = hudTop.querySelector('#g-search');
+  var kwBtn = hudTop.querySelector('#g-toggle-keywords');
+  var tagBtn = hudTop.querySelector('#g-toggle-tags');
+
+  searchBtn.onclick = function() {
+    var open = !searchWrap.classList.contains('open');
+    searchWrap.classList.toggle('open', open);
+    searchBtn.classList.toggle('on', open);
+    if (open) {
+      setTimeout(function() { searchInp.focus(); }, 20);
+    } else if (searchQ) {
+      searchQ = '';
+      searchInp.value = '';
+    }
+  };
+  searchInp.oninput = function(e) {
     searchQ = e.target.value;
   };
-  hudTop.querySelector('#g-toggle-tags').onclick = function() {
-    showTags = !showTags;
-    this.classList.toggle('on', showTags);
+  searchInp.onkeydown = function(e) {
+    if (e.key === 'Escape') {
+      searchQ = '';
+      searchInp.value = '';
+      searchWrap.classList.remove('open');
+      searchBtn.classList.remove('on');
+      searchInp.blur();
+    }
+  };
+  searchInp.onblur = function() {
+    if (!searchInp.value.trim()) {
+      searchWrap.classList.remove('open');
+      searchBtn.classList.remove('on');
+    }
+  };
+
+  kwBtn.onclick = function() {
+    keywordFocus = !keywordFocus;
+    kwBtn.classList.toggle('on', keywordFocus);
+    tagBtn.classList.toggle('on', showTags && !keywordFocus);
+    if (keywordFocus && selectedNode && selectedNode.kind === 'tag') {
+      selectedNode = null;
+      showInspector(null);
+    }
+    updateStats();
+    alpha = Math.max(alpha, 0.45);
+  };
+  tagBtn.onclick = function() {
+    if (keywordFocus) {
+      keywordFocus = false;
+      kwBtn.classList.remove('on');
+      showTags = true;
+    } else {
+      showTags = !showTags;
+    }
+    tagBtn.classList.toggle('on', showTags);
     if (!showTags && selectedNode && selectedNode.kind === 'tag') {
       selectedNode = null;
       showInspector(null);
     }
-    updateStats(showTags);
+    updateStats();
     alpha = Math.max(alpha, 0.4);
   };
   hudTop.querySelector('#g-reset').onclick = function() {
