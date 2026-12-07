@@ -5291,6 +5291,26 @@ async function graphPage(me) {
         var fy = (dy / dist) * rep * alpha;
         if (a !== dragNode) { a.vx -= fx; a.vy -= fy; }
         if (b !== dragNode) { b.vx += fx; b.vy += fy; }
+
+        // 텍스트 라벨 겹침/인접 완화용 약한 반발력
+        if (Math.abs(dx) < 130 && Math.abs(dy) < 70) {
+          var lwA = Math.min(110, (a.label ? a.label.length : 4) * 6.8 + 16);
+          var lwB = Math.min(110, (b.label ? b.label.length : 4) * 6.8 + 16);
+          var scaleF = Math.max(0.85, Math.min(1.35, gSettings.nodeScale));
+          var needX = ((lwA + lwB) * 0.42 + 12) * scaleF;
+          var needY = (a.r + b.r) * scaleF + 26;
+          if (Math.abs(dx) < needX && Math.abs(dy) < needY) {
+            var ox = (needX - Math.abs(dx)) / needX;
+            var oy = (needY - Math.abs(dy)) / needY;
+            var push = Math.min(ox, oy) * 0.55 * alpha;
+            var nx = Math.abs(dx) > 0.5 ? (dx > 0 ? 1 : -1) : ((i % 2 === 0) ? 1 : -1);
+            var ny = Math.abs(dy) > 0.5 ? (dy > 0 ? 1 : -1) : ((j % 2 === 0) ? 1 : -1);
+            var px = ox < oy ? nx * push * 1.15 : (dx / (dist || 1)) * push * 0.5;
+            var py = oy <= ox ? ny * push * 1.15 : (dy / (dist || 1)) * push * 0.5;
+            if (a !== dragNode) { a.vx -= px; a.vy -= py; }
+            if (b !== dragNode) { b.vx += px; b.vy += py; }
+          }
+        }
       }
     }
 
@@ -5584,12 +5604,12 @@ async function graphPage(me) {
       var nrScreen = lc.nr * cam.z;
       ctx.font = ((n.kind === 'tag' || n.kind === 'kw') ? '500 ' : '600 ') + fontPx.toFixed(1) + 'px "JetBrains Mono", monospace';
       var tw = ctx.measureText(n.label).width;
-      var padX = 4, padY = 2;
+      var padX = 8, padY = 5;
       var spots = [
-        { lx: sx, ly: sy + nrScreen + 4 },
-        { lx: sx, ly: sy - nrScreen - fontPx - 6 },
-        { lx: sx + nrScreen + tw / 2 + 7, ly: sy - fontPx / 2 },
-        { lx: sx - nrScreen - tw / 2 - 7, ly: sy - fontPx / 2 }
+        { lx: sx, ly: sy + nrScreen + 6 },
+        { lx: sx, ly: sy - nrScreen - fontPx - 8 },
+        { lx: sx + nrScreen + tw / 2 + 9, ly: sy - fontPx / 2 },
+        { lx: sx - nrScreen - tw / 2 - 9, ly: sy - fontPx / 2 }
       ];
       var chosen = null, chosenBox = null;
       for (var sIdx = 0; sIdx < spots.length; sIdx++) {
@@ -5627,13 +5647,14 @@ async function graphPage(me) {
         var rw = ctx.measureText(rl.text).width + 10;
         var rh = 16;
         var rbox = { x1: rx - rw / 2, y1: ry - rh / 2, x2: rx + rw / 2, y2: ry + rh / 2 };
+        var rPad = 4;
         var rOver = false;
         for (var j = 0; j < placedBoxes.length; j++) {
           var pb = placedBoxes[j];
-          if (!(rbox.x2 < pb.x1 || rbox.x1 > pb.x2 || rbox.y2 < pb.y1 || rbox.y1 > pb.y2)) { rOver = true; break; }
+          if (!(rbox.x2 + rPad < pb.x1 || rbox.x1 - rPad > pb.x2 || rbox.y2 + rPad < pb.y1 || rbox.y1 - rPad > pb.y2)) { rOver = true; break; }
         }
         if (rOver) continue;
-        placedBoxes.push(rbox);
+        placedBoxes.push({ x1: rbox.x1 - rPad, y1: rbox.y1 - rPad, x2: rbox.x2 + rPad, y2: rbox.y2 + rPad });
         ctx.save();
         ctx.fillStyle = cPaper;
         ctx.strokeStyle = rl.color;
