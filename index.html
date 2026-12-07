@@ -658,7 +658,7 @@
       position: absolute;
       right: 14px;
       bottom: 74px;
-      width: 196px;
+      width: 184px;
       height: 42px;
       overflow: hidden;
       background: var(--paper);
@@ -4304,7 +4304,7 @@ async function graphPage(me) {
   legend.className = 'graph-legend';
   legend.innerHTML = [
     '<button type="button" class="graph-legend-head" id="g-legend-head" aria-expanded="false" aria-controls="g-legend-list">',
-      '<span class="graph-legend-brand"><span style="width:8px;height:8px;border-radius:50%;background:var(--text);display:inline-block;"></span><span>그래프 설명 (노드/관계)</span></span>',
+      '<span class="graph-legend-brand"><span>그래프 설명 (노드/관계)</span></span>',
       '<span class="graph-legend-tog"><i id="g-lb1"></i><i id="g-lb2"></i></span>',
     '</button>',
     '<div class="graph-legend-list" id="g-legend-list">',
@@ -4346,7 +4346,7 @@ async function graphPage(me) {
       return { el: el, s: mkS(0, 260, 22) };
     });
 
-    var CLOSED_W = 196, CLOSED_H = 42;
+    var CLOSED_W = 184, CLOSED_H = 42;
     var W = mkS(CLOSED_W, 320, 26), H = mkS(CLOSED_H, 240, 22), X = mkS(0, 380, 24);
     var open = false, raf = 0, lastT = 0, timers = [];
 
