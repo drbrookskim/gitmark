@@ -656,34 +656,86 @@
     }
     .graph-legend {
       position: absolute;
-      left: 50%;
-      transform: translateX(-50%);
+      right: 14px;
       bottom: 74px;
-      width: max-content;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      align-items: center;
-      gap: 8px 12px;
+      width: 108px;
+      height: 42px;
+      overflow: hidden;
       background: var(--paper);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 7px 11px;
-      font: 500 10.5px 'Inter', 'Noto Sans KR', sans-serif;
+      border-radius: 21px;
+      font: 500 11px 'Inter', 'Noto Sans KR', sans-serif;
       color: var(--text-muted);
       box-shadow: 0 4px 16px rgba(0,0,0,.08);
       z-index: 15;
       pointer-events: auto;
-      max-width: calc(100vw - 28px);
+      user-select: none;
+      -webkit-user-select: none;
+      isolation: isolate;
+      transform: translateZ(0);
     }
     @media (min-width: 768px) {
       .graph-legend { bottom: 18px; }
     }
-    .graph-legend-item {
+    .graph-legend-head {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px 0 14px;
+      border: 0;
+      background: none;
+      color: var(--text);
+      cursor: pointer;
+      font: 600 11.5px 'Inter', 'Noto Sans KR', sans-serif;
+    }
+    .graph-legend-brand {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       white-space: nowrap;
+    }
+    .graph-legend-tog {
+      position: relative;
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .graph-legend-tog i {
+      position: absolute;
+      left: 3px;
+      right: 3px;
+      height: 1.8px;
+      border-radius: 2px;
+      background: currentColor;
+      top: 9px;
+    }
+    .graph-legend-list {
+      position: absolute;
+      right: 0;
+      top: 42px;
+      list-style: none;
+      padding: 2px 12px 12px;
+      margin: 0;
+    }
+    .graph-legend-list li {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 28px;
+      padding: 4px 6px;
+      border-radius: 10px;
+      font: 500 11px 'Inter', 'Noto Sans KR', sans-serif;
+      color: var(--text-muted);
+      opacity: 0;
+    }
+    .graph-legend-rel {
+      line-height: 1.5;
+      font-size: 10.5px;
     }
     .graph-onto-badge {
       display: inline-flex;
@@ -4211,14 +4263,112 @@ async function graphPage(me) {
   var legend = document.createElement('div');
   legend.className = 'graph-legend';
   legend.innerHTML = [
-    '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:50%;background:var(--text);display:inline-block;"></span><b style="color:var(--text);">사용자</b></span>',
-    '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:3px;border:1.5px solid #0ea5e9;background:rgba(14,165,233,.16);display:inline-block;box-sizing:border-box;"></span><b style="color:#0ea5e9;">링크</b></span>',
-    '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:3px;border:1.5px solid #10b981;background:rgba(16,185,129,.16);display:inline-block;box-sizing:border-box;"></span><b style="color:#10b981;">메시지</b></span>',
-    '<span class="graph-legend-item"><span style="width:9px;height:9px;border-radius:50%;border:2px solid var(--accent);background:var(--paper);display:inline-block;box-sizing:border-box;"></span><b style="color:var(--accent);">범주</b> #태그</span>',
-    '<span class="graph-legend-item"><span style="width:8px;height:8px;transform:rotate(45deg);border:1.5px solid #d97706;background:rgba(217,119,6,.16);display:inline-block;"></span><b style="color:#d97706;">속성</b> 키워드</span>',
-    '<span class="graph-legend-item"><b style="color:var(--text);">관계(실선)</b> <span style="color:var(--accent);">교류</span>·<span style="color:#0284c7;">공통범주</span>·<span style="color:#d97706;">유사속성</span>·<span style="color:#8b5cf6;">소속범주</span>·<span style="color:#db2777;">보유속성</span>·<span style="color:#e11d48;">인용/반응</span>·<span style="color:#14b8a6;">맥락/주제</span>·<span style="color:#0ea5e9;">동일출처</span></span>'
+    '<button type="button" class="graph-legend-head" id="g-legend-head" aria-expanded="false" aria-controls="g-legend-list">',
+      '<span class="graph-legend-brand"><span style="width:8px;height:8px;border-radius:50%;background:var(--text);display:inline-block;"></span><span>사용자</span></span>',
+      '<span class="graph-legend-tog"><i id="g-lb1"></i><i id="g-lb2"></i></span>',
+    '</button>',
+    '<ul class="graph-legend-list" id="g-legend-list">',
+      '<li><span style="width:9px;height:9px;border-radius:50%;background:var(--text);display:inline-block;flex-shrink:0;"></span><b style="color:var(--text);">사용자</b></li>',
+      '<li><span style="width:9px;height:9px;border-radius:3px;border:1.5px solid #0ea5e9;background:rgba(14,165,233,.16);display:inline-block;box-sizing:border-box;flex-shrink:0;"></span><b style="color:#0ea5e9;">링크</b></li>',
+      '<li><span style="width:9px;height:9px;border-radius:3px;border:1.5px solid #10b981;background:rgba(16,185,129,.16);display:inline-block;box-sizing:border-box;flex-shrink:0;"></span><b style="color:#10b981;">메시지</b></li>',
+      '<li><span style="width:9px;height:9px;border-radius:50%;border:2px solid var(--accent);background:var(--paper);display:inline-block;box-sizing:border-box;flex-shrink:0;"></span><b style="color:var(--accent);">범주</b> <span>#태그</span></li>',
+      '<li><span style="width:8px;height:8px;transform:rotate(45deg);border:1.5px solid #d97706;background:rgba(217,119,6,.16);display:inline-block;flex-shrink:0;"></span><b style="color:#d97706;">속성</b> <span>키워드</span></li>',
+      '<li><div class="graph-legend-rel"><b style="color:var(--text);">관계(실선)</b> <span style="color:var(--accent);">교류</span>·<span style="color:#0284c7;">공통범주</span>·<span style="color:#d97706;">유사속성</span>·<span style="color:#8b5cf6;">소속범주</span>·<span style="color:#db2777;">보유속성</span>·<span style="color:#e11d48;">인용/반응</span>·<span style="color:#14b8a6;">맥락/주제</span>·<span style="color:#0ea5e9;">동일출처</span></div></li>',
+    '</ul>'
   ].join('');
   wrap.appendChild(legend);
+
+  (function initLegendMenu() {
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function mkS(x, k, c) { return { x: x, v: 0, t: x, k: k, c: reduceMotion ? 2 * Math.sqrt(k) : c }; }
+    function stepS(s, dt) { var a = -s.k * (s.x - s.t) - s.c * s.v; s.v += a * dt; s.x += s.v * dt; }
+    function clampV(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+    var head = legend.querySelector('#g-legend-head');
+    var list = legend.querySelector('#g-legend-list');
+    var b1 = legend.querySelector('#g-lb1');
+    var b2 = legend.querySelector('#g-lb2');
+    var lis = Array.prototype.slice.call(list.querySelectorAll('li')).map(function(el) {
+      return { el: el, s: mkS(0, 260, 22) };
+    });
+
+    var CLOSED_W = 108, CLOSED_H = 42;
+    var W = mkS(CLOSED_W, 320, 26), H = mkS(CLOSED_H, 240, 22), X = mkS(0, 380, 24);
+    var open = false, raf = 0, lastT = 0, timers = [];
+
+    function openW() {
+      var pw = wrap.clientWidth || window.innerWidth;
+      return Math.min(268, Math.max(180, pw - 28));
+    }
+    function clearTimers() {
+      for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+      timers.length = 0;
+    }
+    function renderMenu() {
+      legend.style.width = W.x.toFixed(2) + 'px';
+      legend.style.height = H.x.toFixed(2) + 'px';
+      legend.style.borderRadius = (21 - 5 * clampV(X.x, 0, 1)).toFixed(2) + 'px';
+      var x = clampV(X.x, -0.1, 1.1);
+      b1.style.transform = 'translateY(' + (-3.5 * (1 - x)).toFixed(2) + 'px) rotate(' + (45 * x).toFixed(2) + 'deg)';
+      b2.style.transform = 'translateY(' + (3.5 * (1 - x)).toFixed(2) + 'px) rotate(' + (-45 * x).toFixed(2) + 'deg)';
+      for (var i = 0; i < lis.length; i++) {
+        var l = lis[i];
+        l.el.style.opacity = clampV(l.s.x, 0, 1).toFixed(3);
+        l.el.style.transform = 'translateY(' + ((1 - l.s.x) * 18).toFixed(2) + 'px)';
+      }
+    }
+    function settled() {
+      var all = [W, H, X];
+      for (var i = 0; i < lis.length; i++) all.push(lis[i].s);
+      for (var j = 0; j < all.length; j++) {
+        if (Math.abs(all[j].x - all[j].t) > 0.01 || Math.abs(all[j].v) > 0.01) return false;
+      }
+      return true;
+    }
+    function tickMenu(now) {
+      if (!document.body.contains(legend)) { raf = 0; clearTimers(); return; }
+      var dt = lastT ? Math.min((now - lastT) / 1000, 1 / 30) : 1 / 60;
+      lastT = now;
+      var sub = 4;
+      for (var k = 0; k < sub; k++) {
+        var sDt = dt / sub;
+        stepS(W, sDt); stepS(H, sDt); stepS(X, sDt);
+        for (var i = 0; i < lis.length; i++) stepS(lis[i].s, sDt);
+      }
+      renderMenu();
+      if (settled() && timers.length === 0) {
+        raf = 0; lastT = 0;
+      } else {
+        raf = requestAnimationFrame(tickMenu);
+      }
+    }
+    function kick() {
+      if (!raf) { lastT = 0; raf = requestAnimationFrame(tickMenu); }
+    }
+    function setMenu(o) {
+      open = o;
+      head.setAttribute('aria-expanded', o ? 'true' : 'false');
+      clearTimers();
+      var targetW = openW();
+      list.style.width = targetW + 'px';
+      W.t = o ? targetW : CLOSED_W;
+      H.t = o ? CLOSED_H + list.offsetHeight : CLOSED_H;
+      X.t = o ? 1 : 0;
+      lis.forEach(function(l, i) {
+        var delay = o ? (80 + i * 50) : ((lis.length - 1 - i) * 30);
+        var id = setTimeout(function() {
+          var idx = timers.indexOf(id);
+          if (idx > -1) timers.splice(idx, 1);
+          l.s.t = open ? 1 : 0;
+          kick();
+        }, delay);
+        timers.push(id);
+      });
+      kick();
+    }
+    head.addEventListener('click', function() { setMenu(!open); });
+    renderMenu();
+  })();
 
   wrap.appendChild(tabBar('/graph', me));
 
