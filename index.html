@@ -718,24 +718,64 @@
       position: absolute;
       right: 0;
       top: 42px;
-      list-style: none;
-      padding: 2px 12px 12px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: stretch;
+      gap: 0 12px;
+      padding: 4px 14px 14px;
       margin: 0;
+    }
+    .graph-legend-col {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .graph-legend-col--rel {
+      border-left: 1px solid var(--border-sub);
+      padding-left: 12px;
     }
     .graph-legend-list li {
       display: flex;
       align-items: center;
       gap: 7px;
-      min-height: 28px;
-      padding: 4px 6px;
-      border-radius: 10px;
+      min-height: 26px;
+      padding: 3px 2px;
+      border-radius: 8px;
       font: 500 11px 'Inter', 'Noto Sans KR', sans-serif;
       color: var(--text-muted);
+      white-space: nowrap;
       opacity: 0;
     }
-    .graph-legend-rel {
-      line-height: 1.5;
+    .graph-legend-rel-title {
+      font: 600 11px 'Inter', 'Noto Sans KR', sans-serif;
+      color: var(--text);
+      min-height: 24px;
+      padding: 2px 0 4px;
+      opacity: 0;
+    }
+    .graph-legend-rel-grid {
+      display: grid;
+      grid-template-columns: repeat(2, auto);
+      gap: 4px 10px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .graph-legend-rel-grid li {
+      min-height: 24px;
+      padding: 2px 0;
+      gap: 5px;
       font-size: 10.5px;
+    }
+    .graph-legend-line {
+      width: 10px;
+      height: 2px;
+      border-radius: 1px;
+      display: inline-block;
+      flex-shrink: 0;
     }
     .graph-onto-badge {
       display: inline-flex;
@@ -4267,14 +4307,28 @@ async function graphPage(me) {
       '<span class="graph-legend-brand"><span style="width:8px;height:8px;border-radius:50%;background:var(--text);display:inline-block;"></span><span>사용자</span></span>',
       '<span class="graph-legend-tog"><i id="g-lb1"></i><i id="g-lb2"></i></span>',
     '</button>',
-    '<ul class="graph-legend-list" id="g-legend-list">',
-      '<li><span style="width:9px;height:9px;border-radius:50%;background:var(--text);display:inline-block;flex-shrink:0;"></span><b style="color:var(--text);">사용자</b></li>',
-      '<li><span style="width:9px;height:9px;border-radius:3px;border:1.5px solid #0ea5e9;background:rgba(14,165,233,.16);display:inline-block;box-sizing:border-box;flex-shrink:0;"></span><b style="color:#0ea5e9;">링크</b></li>',
-      '<li><span style="width:9px;height:9px;border-radius:3px;border:1.5px solid #10b981;background:rgba(16,185,129,.16);display:inline-block;box-sizing:border-box;flex-shrink:0;"></span><b style="color:#10b981;">메시지</b></li>',
-      '<li><span style="width:9px;height:9px;border-radius:50%;border:2px solid var(--accent);background:var(--paper);display:inline-block;box-sizing:border-box;flex-shrink:0;"></span><b style="color:var(--accent);">범주</b> <span>#태그</span></li>',
-      '<li><span style="width:8px;height:8px;transform:rotate(45deg);border:1.5px solid #d97706;background:rgba(217,119,6,.16);display:inline-block;flex-shrink:0;"></span><b style="color:#d97706;">속성</b> <span>키워드</span></li>',
-      '<li><div class="graph-legend-rel"><b style="color:var(--text);">관계(실선)</b> <span style="color:var(--accent);">교류</span>·<span style="color:#0284c7;">공통범주</span>·<span style="color:#d97706;">유사속성</span>·<span style="color:#8b5cf6;">소속범주</span>·<span style="color:#db2777;">보유속성</span>·<span style="color:#e11d48;">인용/반응</span>·<span style="color:#14b8a6;">맥락/주제</span>·<span style="color:#0ea5e9;">동일출처</span></div></li>',
-    '</ul>'
+    '<div class="graph-legend-list" id="g-legend-list">',
+      '<ul class="graph-legend-col">',
+        '<li><span style="width:9px;height:9px;border-radius:50%;background:var(--text);display:inline-block;flex-shrink:0;"></span><b style="color:var(--text);">사용자</b></li>',
+        '<li><span style="width:9px;height:9px;border-radius:3px;border:1.5px solid #0ea5e9;background:rgba(14,165,233,.16);display:inline-block;box-sizing:border-box;flex-shrink:0;"></span><b style="color:#0ea5e9;">링크</b></li>',
+        '<li><span style="width:9px;height:9px;border-radius:3px;border:1.5px solid #10b981;background:rgba(16,185,129,.16);display:inline-block;box-sizing:border-box;flex-shrink:0;"></span><b style="color:#10b981;">메시지</b></li>',
+        '<li><span style="width:9px;height:9px;border-radius:50%;border:2px solid var(--accent);background:var(--paper);display:inline-block;box-sizing:border-box;flex-shrink:0;"></span><b style="color:var(--accent);">범주</b> <span>#태그</span></li>',
+        '<li><span style="width:8px;height:8px;transform:rotate(45deg);border:1.5px solid #d97706;background:rgba(217,119,6,.16);display:inline-block;flex-shrink:0;"></span><b style="color:#d97706;">속성</b> <span>키워드</span></li>',
+      '</ul>',
+      '<div class="graph-legend-col graph-legend-col--rel">',
+        '<div class="graph-legend-rel-title" data-stagger>관계(실선)</div>',
+        '<ul class="graph-legend-rel-grid">',
+          '<li><span class="graph-legend-line" style="background:var(--accent);"></span><span style="color:var(--accent);">교류</span></li>',
+          '<li><span class="graph-legend-line" style="background:#0284c7;"></span><span style="color:#0284c7;">공통범주</span></li>',
+          '<li><span class="graph-legend-line" style="background:#d97706;"></span><span style="color:#d97706;">유사속성</span></li>',
+          '<li><span class="graph-legend-line" style="background:#8b5cf6;"></span><span style="color:#8b5cf6;">소속범주</span></li>',
+          '<li><span class="graph-legend-line" style="background:#db2777;"></span><span style="color:#db2777;">보유속성</span></li>',
+          '<li><span class="graph-legend-line" style="background:#e11d48;"></span><span style="color:#e11d48;">인용/반응</span></li>',
+          '<li><span class="graph-legend-line" style="background:#14b8a6;"></span><span style="color:#14b8a6;">맥락/주제</span></li>',
+          '<li><span class="graph-legend-line" style="background:#0ea5e9;"></span><span style="color:#0ea5e9;">동일출처</span></li>',
+        '</ul>',
+      '</div>',
+    '</div>'
   ].join('');
   wrap.appendChild(legend);
 
@@ -4288,7 +4342,7 @@ async function graphPage(me) {
     var list = legend.querySelector('#g-legend-list');
     var b1 = legend.querySelector('#g-lb1');
     var b2 = legend.querySelector('#g-lb2');
-    var lis = Array.prototype.slice.call(list.querySelectorAll('li')).map(function(el) {
+    var lis = Array.prototype.slice.call(list.querySelectorAll('li, [data-stagger]')).map(function(el) {
       return { el: el, s: mkS(0, 260, 22) };
     });
 
@@ -4298,7 +4352,7 @@ async function graphPage(me) {
 
     function openW() {
       var pw = wrap.clientWidth || window.innerWidth;
-      return Math.min(268, Math.max(180, pw - 28));
+      return Math.min(312, Math.max(240, pw - 28));
     }
     function clearTimers() {
       for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
@@ -4355,7 +4409,7 @@ async function graphPage(me) {
       H.t = o ? CLOSED_H + list.offsetHeight : CLOSED_H;
       X.t = o ? 1 : 0;
       lis.forEach(function(l, i) {
-        var delay = o ? (80 + i * 50) : ((lis.length - 1 - i) * 30);
+        var delay = o ? (60 + i * 28) : ((lis.length - 1 - i) * 18);
         var id = setTimeout(function() {
           var idx = timers.indexOf(id);
           if (idx > -1) timers.splice(idx, 1);
