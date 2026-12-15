@@ -639,7 +639,7 @@
     .graph-inspector {
       position: absolute;
       right: 16px;
-      bottom: 74px;
+      bottom: 124px;
       width: min(320px, calc(100vw - 32px));
       max-height: 52vh;
       overflow-y: auto;
@@ -652,12 +652,74 @@
       animation: sm-panel-in .18s ease both;
     }
     @media (min-width: 768px) {
-      .graph-inspector { bottom: 20px; }
+      .graph-inspector { bottom: 68px; }
+    }
+    .graph-zoom-bar {
+      position: absolute;
+      right: 14px;
+      bottom: 74px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      height: 42px;
+      padding: 0 6px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.08);
+      z-index: 16;
+      pointer-events: auto;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    @media (min-width: 768px) {
+      .graph-zoom-bar { bottom: 18px; }
+    }
+    .graph-zoom-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: none;
+      border-radius: 999px;
+      background: none;
+      color: var(--text-muted);
+      font: 600 15px 'JetBrains Mono', monospace;
+      line-height: 1;
+      cursor: pointer;
+      transition: color .15s, background .15s, opacity .15s;
+    }
+    .graph-zoom-btn:hover:not(:disabled) {
+      color: var(--text);
+      background: var(--bg-surface);
+    }
+    .graph-zoom-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    .graph-zoom-val {
+      min-width: 46px;
+      height: 28px;
+      padding: 0 4px;
+      border: none;
+      border-radius: 999px;
+      background: none;
+      color: var(--text);
+      font: 600 11px 'JetBrains Mono', monospace;
+      text-align: center;
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .graph-zoom-val:hover {
+      background: var(--bg-surface);
+      color: var(--accent);
     }
     .graph-legend {
       position: absolute;
       right: 14px;
-      bottom: 74px;
+      bottom: 124px;
       width: 184px;
       height: 42px;
       overflow: hidden;
@@ -675,7 +737,7 @@
       transform: translateZ(0);
     }
     @media (min-width: 768px) {
-      .graph-legend { bottom: 18px; }
+      .graph-legend { bottom: 68px; }
     }
     .graph-legend-head {
       position: absolute;
@@ -4300,6 +4362,15 @@ async function graphPage(me) {
   inspector.style.display = 'none';
   wrap.appendChild(inspector);
 
+  var zoomBar = document.createElement('div');
+  zoomBar.className = 'graph-zoom-bar';
+  zoomBar.innerHTML = [
+    '<button type="button" id="g-zoom-out" class="graph-zoom-btn" aria-label="축소" title="축소 (-)">−</button>',
+    '<button type="button" id="g-zoom-val" class="graph-zoom-val" aria-label="배율 초기화 (100%)" title="클릭하여 100%로 초기화">100%</button>',
+    '<button type="button" id="g-zoom-in" class="graph-zoom-btn" aria-label="확대" title="확대 (+)">+</button>'
+  ].join('');
+  wrap.appendChild(zoomBar);
+
   var legend = document.createElement('div');
   legend.className = 'graph-legend';
   legend.innerHTML = [
@@ -5688,8 +5759,65 @@ async function graphPage(me) {
   window.addEventListener('resize', resizeCanvas);
   rafId = requestAnimationFrame(loop);
 
+  var zoomOutBtn = zoomBar.querySelector('#g-zoom-out');
+  var zoomValBtn = zoomBar.querySelector('#g-zoom-val');
+  var zoomInBtn = zoomBar.querySelector('#g-zoom-in');
+  var MIN_ZOOM = 0.3, MAX_ZOOM = 3.5;
+
+  function updateZoomUI() {
+    zoomValBtn.textContent = Math.round(cam.z * 100) + '%';
+    zoomOutBtn.disabled = cam.z <= MIN_ZOOM + 0.001;
+    zoomInBtn.disabled = cam.z >= MAX_ZOOM - 0.001;
+  }
+
+  function applyZoomAt(sx, sy, nextZ) {
+    nextZ = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZ));
+    if (nextZ === cam.z) return;
+    cam.x = sx - (sx - cam.x) * (nextZ / cam.z);
+    cam.y = sy - (sy - cam.y) * (nextZ / cam.z);
+    cam.z = nextZ;
+    updateZoomUI();
+  }
+
+  zoomOutBtn.onclick = function() {
+    applyZoomAt(0, 0, cam.z / 1.25);
+  };
+  zoomInBtn.onclick = function() {
+    applyZoomAt(0, 0, cam.z * 1.25);
+  };
+  zoomValBtn.onclick = function() {
+    applyZoomAt(0, 0, 1);
+  };
+  updateZoomUI();
+
   // 마우스/터치/휠 인터랙션
+  var activePointers = new Map();
+  var pinchState = null;
+
+  function getPinchState() {
+    if (activePointers.size < 2) return null;
+    var pts = Array.from(activePointers.values());
+    var p1 = pts[0], p2 = pts[1];
+    var rect = canvas.getBoundingClientRect();
+    var midX = (p1.x + p2.x) / 2 - rect.left - rect.width / 2;
+    var midY = (p1.y + p2.y) / 2 - rect.top - rect.height / 2;
+    var dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    return { dist: dist, midX: midX, midY: midY };
+  }
+
   canvas.addEventListener('pointerdown', function(e) {
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+
+    if (activePointers.size >= 2) {
+      dragNode = null;
+      isPanning = false;
+      pointerMoved = true;
+      canvas.classList.remove('dragging');
+      pinchState = getPinchState();
+      return;
+    }
+
     var rect = canvas.getBoundingClientRect();
     var sx = e.clientX - rect.left, sy = e.clientY - rect.top;
     pointerMoved = false;
@@ -5703,10 +5831,27 @@ async function graphPage(me) {
       panStart = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
       canvas.classList.add('dragging');
     }
-    canvas.setPointerCapture(e.pointerId);
   });
 
   canvas.addEventListener('pointermove', function(e) {
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (activePointers.size >= 2) {
+      var nextPinch = getPinchState();
+      if (pinchState && nextPinch && pinchState.dist > 0 && nextPinch.dist > 0) {
+        var factor = nextPinch.dist / pinchState.dist;
+        var nextZ = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, cam.z * factor));
+        cam.x = nextPinch.midX - (pinchState.midX - cam.x) * (nextZ / cam.z);
+        cam.y = nextPinch.midY - (pinchState.midY - cam.y) * (nextZ / cam.z);
+        cam.z = nextZ;
+        updateZoomUI();
+      }
+      pinchState = nextPinch;
+      return;
+    }
+
     var rect = canvas.getBoundingClientRect();
     var sx = e.clientX - rect.left, sy = e.clientY - rect.top;
     if (dragNode) {
@@ -5730,8 +5875,32 @@ async function graphPage(me) {
     canvas.classList.toggle('pointer', !!hit);
   });
 
-  canvas.addEventListener('pointerup', function(e) {
-    if (!pointerMoved) {
+  function handlePointerEnd(e) {
+    activePointers.delete(e.pointerId);
+    try {
+      if (canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    } catch (err) {}
+
+    if (activePointers.size >= 2) {
+      pinchState = getPinchState();
+      return;
+    }
+
+    if (activePointers.size === 1) {
+      pinchState = null;
+      var rem = activePointers.values().next().value;
+      dragNode = null;
+      isPanning = true;
+      pointerMoved = true;
+      panStart = { x: rem.x, y: rem.y, cx: cam.x, cy: cam.y };
+      canvas.classList.add('dragging');
+      return;
+    }
+
+    pinchState = null;
+    if (!pointerMoved && e.type === 'pointerup') {
       var rect = canvas.getBoundingClientRect();
       var hit = findNodeAt(e.clientX - rect.left, e.clientY - rect.top);
       selectedNode = hit;
@@ -5740,7 +5909,10 @@ async function graphPage(me) {
     dragNode = null;
     isPanning = false;
     canvas.classList.remove('dragging');
-  });
+  }
+
+  canvas.addEventListener('pointerup', handlePointerEnd);
+  canvas.addEventListener('pointercancel', handlePointerEnd);
 
   canvas.addEventListener('wheel', function(e) {
     e.preventDefault();
@@ -5749,10 +5921,7 @@ async function graphPage(me) {
     var sy = e.clientY - rect.top - rect.height / 2;
     var dy = Math.max(-50, Math.min(50, e.deltaY));
     var factor = Math.exp(-dy * 0.0014);
-    var nextZ = Math.min(3.5, Math.max(0.3, cam.z * factor));
-    cam.x = sx - (sx - cam.x) * (nextZ / cam.z);
-    cam.y = sy - (sy - cam.y) * (nextZ / cam.z);
-    cam.z = nextZ;
+    applyZoomAt(sx, sy, cam.z * factor);
   }, { passive: false });
 
   var searchWrap = hudTop.querySelector('#g-search-wrap');
@@ -5835,6 +6004,7 @@ async function graphPage(me) {
   };
   hudTop.querySelector('#g-reset').onclick = function() {
     cam = { x: 0, y: 0, z: 1 };
+    updateZoomUI();
     alpha = Math.max(alpha, 0.5);
   };
 
