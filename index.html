@@ -528,8 +528,9 @@
     .graph-wrap {
       position: fixed;
       inset: 0;
-      width: 100vw;
-      height: 100vh;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
       overflow: hidden;
       background: var(--bg);
       z-index: 5;
@@ -638,10 +639,10 @@
     .graph-search-inp::placeholder { color: var(--text-dim); }
     .graph-inspector {
       position: absolute;
-      right: 16px;
-      bottom: 124px;
+      right: calc(16px + env(safe-area-inset-right, 0px));
+      bottom: calc(124px + env(safe-area-inset-bottom, 0px));
       width: min(320px, calc(100vw - 32px));
-      max-height: 52vh;
+      max-height: min(52vh, calc(100dvh - 190px));
       overflow-y: auto;
       background: var(--paper);
       border: 1px solid var(--border);
@@ -652,12 +653,15 @@
       animation: sm-panel-in .18s ease both;
     }
     @media (min-width: 768px) {
-      .graph-inspector { bottom: 68px; }
+      .graph-inspector {
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        max-height: min(52vh, calc(100dvh - 140px));
+      }
     }
     .graph-zoom-bar {
       position: absolute;
-      right: 14px;
-      bottom: 74px;
+      right: calc(14px + env(safe-area-inset-right, 0px));
+      bottom: calc(74px + env(safe-area-inset-bottom, 0px));
       display: flex;
       align-items: center;
       gap: 2px;
@@ -669,18 +673,19 @@
       box-shadow: 0 4px 16px rgba(0,0,0,.08);
       z-index: 16;
       pointer-events: auto;
+      touch-action: manipulation;
       user-select: none;
       -webkit-user-select: none;
     }
     @media (min-width: 768px) {
-      .graph-zoom-bar { bottom: 18px; }
+      .graph-zoom-bar { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
     }
     .graph-zoom-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 28px;
-      height: 28px;
+      width: 32px;
+      height: 32px;
       padding: 0;
       border: none;
       border-radius: 999px;
@@ -701,7 +706,7 @@
     }
     .graph-zoom-val {
       min-width: 46px;
-      height: 28px;
+      height: 32px;
       padding: 0 4px;
       border: none;
       border-radius: 999px;
@@ -718,10 +723,11 @@
     }
     .graph-legend {
       position: absolute;
-      right: 14px;
-      bottom: 124px;
+      right: calc(14px + env(safe-area-inset-right, 0px));
+      bottom: calc(124px + env(safe-area-inset-bottom, 0px));
       width: 184px;
       height: 42px;
+      max-height: calc(100dvh - 190px);
       overflow: hidden;
       background: var(--paper);
       border: 1px solid var(--border);
@@ -731,13 +737,17 @@
       box-shadow: 0 4px 16px rgba(0,0,0,.08);
       z-index: 15;
       pointer-events: auto;
+      touch-action: manipulation;
       user-select: none;
       -webkit-user-select: none;
       isolation: isolate;
       transform: translateZ(0);
     }
     @media (min-width: 768px) {
-      .graph-legend { bottom: 68px; }
+      .graph-legend {
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        max-height: calc(100dvh - 140px);
+      }
     }
     .graph-legend-head {
       position: absolute;
